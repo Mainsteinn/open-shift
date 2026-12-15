@@ -18,9 +18,10 @@ function Get-Zip($url, $name) {
 
 # FFmpeg (static GPL build: x264, VP9, Opus, Vorbis, LAME)
 if (-not (Test-Path "$out\ffmpeg\ffmpeg.exe")) {
-  $d = Get-Zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" "ffmpeg"
+  $d = Get-Zip "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip" "ffmpeg"
   New-Item -ItemType Directory -Force "$out\ffmpeg" | Out-Null
-  Get-ChildItem $d -Recurse -Include ffmpeg.exe, ffprobe.exe | Copy-Item -Destination "$out\ffmpeg"
+  # The shared build lets ffmpeg and ffprobe use one set of DLLs (half the size of two static exes).
+  Get-ChildItem $d -Recurse -Include ffmpeg.exe, ffprobe.exe, *.dll | Copy-Item -Destination "$out\ffmpeg"
 }
 
 # Pandoc
@@ -47,7 +48,21 @@ if (-not (Test-Path "$out\libreoffice\program\soffice.com")) {
   $loRoot = $soffice.Directory.Parent.FullName
   Remove-Item -Recurse -Force "$out\libreoffice" -ErrorAction SilentlyContinue
   Move-Item $loRoot "$out\libreoffice"
-  Remove-Item -Recurse -Force "$out\libreoffice\help" -ErrorAction SilentlyContinue
+  # Keep the installer under the 2 GB NSIS limit: drop what headless conversion never uses
+  # (help, galleries, templates, wizards, dictionaries, extra icon themes, UI translations, bundled Python).
+  $lo = "$out\libreoffice"
+  foreach ($p in "help", "readmes", "share\gallery", "share\template", "share\wizards", "share\autotext",
+                 "share\extensions", "share\Scripts", "share\basic", "share\tipoftheday", "program\wizards",
+                 "program\resource", "program\help") {
+    Remove-Item -Recurse -Force (Join-Path $lo $p) -ErrorAction SilentlyContinue
+  }
+  Get-ChildItem "$lo\program" -Directory -Filter "python-core-*" | Remove-Item -Recurse -Force
+  Get-ChildItem "$lo\program" -File -Filter "python*.exe" | Remove-Item -Force
+  Get-ChildItem "$lo\share\config" -File -Filter "images_*.zip" | Where-Object { $_.Name -ne "images_colibre.zip" } | Remove-Item -Force
+  Get-ChildItem $lo -Directory | ForEach-Object {
+    $mb = [math]::Round(((Get-ChildItem $_.FullName -Recurse -File | Measure-Object Length -Sum).Sum / 1MB), 1)
+    Write-Host "  libreoffice\$($_.Name): $mb MB"
+  }
   # The MSI normally installs the VC++ runtime system-wide; ship it app-local.
   foreach ($dll in "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "concrt140.dll") {
     $src = Join-Path $env:WINDIR "System32\$dll"
