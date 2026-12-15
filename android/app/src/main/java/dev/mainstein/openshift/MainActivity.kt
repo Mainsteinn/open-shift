@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         if (uris.isNotEmpty()) model.add(uris)
     }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) model.setOutDir(uri)
+        if (uri != null) model.chooseOutDir(uri)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

@@ -46,7 +46,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var seq = 0L
     private var running: Job? = null
 
-    fun setOutDir(uri: Uri) {
+    fun chooseOutDir(uri: Uri) {
         getApplication<Application>().contentResolver.takePersistableUriPermission(
             uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
         )
