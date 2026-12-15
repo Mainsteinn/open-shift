@@ -1,0 +1,109 @@
+package dev.mainstein.openshift.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val auroraBrush = Brush.linearGradient(listOf(Color(0xFF7C6CFF), Color(0xFF20C9A5)), Offset(26f, 22f), Offset(52f, 54f))
+
+/** The layered-pages logo, drawn on a 64×64 grid. Colours follow the theme. */
+@Composable
+fun Logo(size: Dp, p: Palette) {
+    Canvas(Modifier.size(size)) {
+        scale(this.size.width / 64f, this.size.height / 64f, Offset.Zero) {
+            drawRoundRect(p.logoBg, Offset(1f, 1f), Size(62f, 62f), CornerRadius(18f))
+            drawRoundRect(p.logoLine, Offset(1f, 1f), Size(62f, 62f), CornerRadius(18f), style = Stroke(2f))
+            drawRoundRect(p.logoL1, Offset(12f, 14f), Size(26f, 32f), CornerRadius(5f))
+            drawRoundRect(p.logoL2, Offset(19f, 18f), Size(26f, 32f), CornerRadius(5f))
+            drawRoundRect(auroraBrush, Offset(26f, 22f), Size(26f, 32f), CornerRadius(5f))
+            val arrow = Path().apply { moveTo(32f, 38f); lineTo(46f, 38f); moveTo(41f, 33f); lineTo(46f, 38f); lineTo(41f, 43f) }
+            drawPath(arrow, Color.White, style = Stroke(3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
+private val KIND = mapOf(
+    "document" to (Color(0xFF4F86FF) to Color(0xFF2A5AD6)),
+    "pdf" to (Color(0xFFFF5D62) to Color(0xFFD0303A)),
+    "sheet" to (Color(0xFF2CBF74) to Color(0xFF138048)),
+    "slides" to (Color(0xFFFF9A4D) to Color(0xFFD65F12)),
+    "image" to (Color(0xFFB46BFF) to Color(0xFF7C33D6)),
+    "video" to (Color(0xFFFF5A9A) to Color(0xFFC42A67)),
+    "audio" to (Color(0xFF2FC6D9) to Color(0xFF0B8193)),
+    "archive" to (Color(0xFFE0A72A) to Color(0xFFB07A0C)),
+    "text" to (Color(0xFF8A90A6) to Color(0xFF545A70)),
+)
+
+/** A page with a folded corner, the kind's colour, a small symbol and the extension (40×48 grid). */
+@Composable
+fun FileIcon(kind: String, ext: String, modifier: Modifier = Modifier) {
+    val measurer = rememberTextMeasurer()
+    val (top, bottom) = KIND[kind] ?: KIND.getValue("text")
+    Canvas(modifier.size(38.dp, 46.dp)) {
+        scale(size.width / 40f, size.height / 48f, Offset.Zero) {
+            val page = Path().apply {
+                moveTo(6f, 1f); lineTo(26f, 1f); lineTo(39f, 14f); lineTo(39f, 41f)
+                quadraticTo(39f, 47f, 33f, 47f); lineTo(6f, 47f); quadraticTo(0f, 47f, 0f, 41f)
+                lineTo(0f, 7f); quadraticTo(0f, 1f, 6f, 1f); close()
+            }
+            drawPath(page, Brush.verticalGradient(listOf(top, bottom), 0f, 48f))
+            val fold = Path().apply { moveTo(26f, 1f); lineTo(26f, 9f); quadraticTo(26f, 14f, 31f, 14f); lineTo(39f, 14f); close() }
+            drawPath(fold, Color.White.copy(alpha = 0.35f))
+            symbol(kind)
+        }
+        val label = ext.take(4).uppercase()
+        val style = TextStyle(color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.ExtraBold)
+        val m = measurer.measure(label, style)
+        drawText(m, topLeft = Offset((size.width - m.size.width) / 2f, size.height * 0.78f - m.size.height / 2f))
+    }
+}
+
+private fun DrawScope.symbol(kind: String) {
+    val w = Color.White
+    when (kind) {
+        "document" -> listOf(19f to 27f, 23.5f to 27f, 28f to 22f).forEach { (y, x2) -> drawLine(w, Offset(13f, y), Offset(x2, y), 2f, StrokeCap.Round) }
+        "sheet" -> {
+            drawRect(w, Offset(12f, 18f), Size(16f, 11f), style = Stroke(1.8f))
+            drawLine(w, Offset(12f, 22f), Offset(28f, 22f), 1.8f); drawLine(w, Offset(12f, 25.5f), Offset(28f, 25.5f), 1.8f)
+            drawLine(w, Offset(18f, 18f), Offset(18f, 29f), 1.8f)
+        }
+        "slides" -> {
+            drawRoundRect(w, Offset(12f, 18f), Size(16f, 10f), CornerRadius(1.5f), style = Stroke(1.8f))
+            drawLine(w, Offset(20f, 28f), Offset(20f, 31f), 1.8f, StrokeCap.Round)
+        }
+        "image" -> {
+            drawCircle(w, 2f, Offset(16f, 20f))
+            drawPath(Path().apply { moveTo(11f, 30f); lineTo(17f, 24f); lineTo(21f, 28f); lineTo(24f, 25f); lineTo(29f, 30f); close() }, w)
+        }
+        "video" -> drawPath(Path().apply { moveTo(17f, 18.5f); lineTo(17f, 28.5f); lineTo(25.5f, 23.5f); close() }, w)
+        "audio" -> listOf(15f to 6f, 18f to 12f, 21f to 8f, 24f to 4f).forEach { (x, h) -> drawLine(w, Offset(x, 24f - h / 2), Offset(x, 24f + h / 2), 2f, StrokeCap.Round) }
+        "pdf" -> drawPath(Path().apply { moveTo(14f, 29f); cubicTo(17f, 27f, 20f, 21f, 20f, 17f); cubicTo(20f, 15f, 18f, 15f, 18f, 17f); cubicTo(18f, 21f, 23f, 26f, 27f, 27f) }, w, style = Stroke(1.8f, cap = StrokeCap.Round))
+        "archive" -> {
+            for (y in listOf(15f, 19f, 23f)) drawLine(w, Offset(20f, y), Offset(20f, y + 2f), 2.4f, StrokeCap.Round)
+            drawRoundRect(w, Offset(17f, 27f), Size(6f, 4f), CornerRadius(1f))
+        }
+        else -> {
+            drawLine(w, Offset(14f, 18f), Offset(26f, 18f), 2.2f, StrokeCap.Round)
+            drawLine(w, Offset(20f, 18f), Offset(20f, 30f), 2.2f, StrokeCap.Round)
+        }
+    }
+}

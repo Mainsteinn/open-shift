@@ -1,0 +1,98 @@
+package dev.mainstein.openshift
+
+import dev.mainstein.openshift.convert.Archives
+import dev.mainstein.openshift.convert.Docs
+import dev.mainstein.openshift.convert.Formats
+import dev.mainstein.openshift.convert.Sheet
+import dev.mainstein.openshift.convert.Sheets
+import dev.mainstein.openshift.convert.Subtitles
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+class ConvertTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun everyListedFormatHasTargets() {
+        for (e in Formats.DOC + Formats.SHEET + Formats.IMAGE + Formats.VIDEO + Formats.AUDIO + Formats.ARCHIVE + "pdf") {
+            assertTrue(e, Formats.targets(e).isNotEmpty())
+            assertTrue(e, e !in Formats.targets(e))
+        }
+    }
+
+    @Test fun csvQuotesAndSeparators() {
+        val rows = Sheets.parseCsv("a;b\n\"x;1\";\"say \"\"hi\"\"\"\n", ';')
+        assertEquals(listOf(listOf("a", "b"), listOf("x;1", "say \"hi\"")), rows)
+        assertEquals("a,b\r\n\"x,1\",2\r\n", Sheets.toCsv(listOf(listOf("a", "b"), listOf("x,1", "2"))))
+    }
+
+    @Test fun jsonRoundTrip() {
+        val json = tmp.newFile("d.json").apply { writeText("""{"items":[{"a":1,"b":"x"},{"a":2,"c":true}]}""") }
+        val sheet = Sheets.read(json, "json").first()
+        assertEquals(listOf("a", "b", "c"), sheet.rows[0])
+        assertEquals(listOf("2", "", "true"), sheet.rows[2])
+        assertTrue(Sheets.toJson(sheet.rows).contains("true"))
+    }
+
+    @Test fun xlsxRoundTrip() {
+        val out = tmp.newFile("t.xlsx")
+        Sheets.writeXlsx(listOf(Sheet("Data", listOf(listOf("name", "qty"), listOf("Çay & <su>", "12"), listOf("x", "3.5")))), out)
+        val back = Sheets.read(out, "xlsx").first()
+        assertEquals("Data", back.name)
+        assertEquals(listOf("Çay & <su>", "12"), back.rows[1])
+        assertEquals("3.5", back.rows[2][1])
+    }
+
+    @Test fun docxRoundTrip() {
+        val out = tmp.newFile("d.docx")
+        Docs.writeDocx("<h1>Başlık</h1><p>Hello <strong>bold</strong> <em>world</em></p><ul><li>one</li></ul><table><tr><td>a</td><td>b</td></tr></table>", out)
+        val html = Docs.toHtml(out, "docx")
+        assertTrue(html, html.contains("Başlık"))
+        assertTrue(html, html.contains("bold"))
+                val md = Docs.toMarkdown(html)
+        assertTrue(md, md.contains("Başlık"))
+            }
+
+    @Test fun markdownToHtml() {
+        val md = tmp.newFile("n.md").apply { writeText("# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n") }
+        val html = Docs.toHtml(md, "md")
+        assertTrue(html.contains("<h1>Title</h1>"))
+        assertTrue(html.contains("<td>1</td>"))
+    }
+
+    @Test fun subtitles() {
+        val srt = tmp.newFile("s.srt").apply { writeText("1\n00:00:01,500 --> 00:00:03,000\nMerhaba\n\n2\n00:00:04,000 --> 00:00:05,000\nDünya\n") }
+        val vtt = tmp.newFile("s.vtt")
+        Subtitles.convert(srt, "vtt", vtt)
+        assertTrue(vtt.readText().startsWith("WEBVTT\n\n00:00:01.500 --> 00:00:03.000\nMerhaba"))
+        val back = tmp.newFile("b.srt")
+        Subtitles.convert(vtt, "srt", back)
+        assertTrue(back.readText().contains("00:00:01,500 --> 00:00:03,000"))
+    }
+
+    @Test fun archives() {
+        val zip = tmp.newFile("a.zip")
+        ZipOutputStream(zip.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("dir/hello.txt")); z.write("hi".toByteArray()); z.closeEntry()
+            z.putNextEntry(ZipEntry("../evil.txt")); z.write("no".toByteArray()); z.closeEntry()
+        }
+        for (target in listOf("7z", "tgz", "tar")) {
+            val out = File(tmp.root, "a.$target")
+            Archives.convert(zip, target, out, tmp.newFolder())
+            assertTrue(out.length() > 0)
+            val again = File(tmp.root, "b-$target.zip")
+            Archives.convert(out, "zip", again, tmp.newFolder())
+            val names = java.util.zip.ZipFile(again).use { z -> z.entries().asSequence().map { it.name }.toList() }
+            assertTrue(names.toString(), "dir/hello.txt" in names)
+            assertTrue("path traversal must be dropped", names.none { it.contains("evil") })
+        }
+    }
+}

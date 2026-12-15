@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The layered-pages logo inside the 66dp safe zone of a 108dp adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="22" android:translateY="22">
+        <path android:fillColor="#CFCAFF" android:pathData="M17,14h16a5,5 0,0 1,5 5v22a5,5 0,0 1,-5 5h-16a5,5 0,0 1,-5 -5v-22a5,5 0,0 1,5 -5z" />
+        <path android:fillColor="#A99FFF" android:pathData="M24,18h16a5,5 0,0 1,5 5v22a5,5 0,0 1,-5 5h-16a5,5 0,0 1,-5 -5v-22a5,5 0,0 1,5 -5z" />
+        <path android:pathData="M31,22h16a5,5 0,0 1,5 5v22a5,5 0,0 1,-5 5h-16a5,5 0,0 1,-5 -5v-22a5,5 0,0 1,5 -5z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="26" android:startY="22" android:endX="52" android:endY="54">
+                    <item android:offset="0" android:color="#7C6CFF" />
+                    <item android:offset="1" android:color="#20C9A5" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M32,38h14M41,33l5,5 -5,5" />
+    </group>
+</vector>
