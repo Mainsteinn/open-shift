@@ -237,8 +237,9 @@ fn media_args(target: &str) -> Vec<&'static str> {
             "160k", "-movflags", "+faststart",
         ],
         "webm" => &[
-            "-c:v", "libvpx-vp9", "-crf", "33", "-b:v", "0", "-deadline", "good", "-cpu-used", "5", "-row-mt", "1",
-            "-c:a", "libopus", "-b:a", "128k",
+            // Realtime VP9: about 8x faster than "good" for a modest size cost.
+            "-c:v", "libvpx-vp9", "-crf", "33", "-b:v", "0", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1",
+            "-tile-columns", "2", "-c:a", "libopus", "-b:a", "128k",
         ],
         "avi" => &["-c:v", "mpeg4", "-q:v", "4", "-c:a", "libmp3lame", "-q:a", "3"],
         "gif" => &[
@@ -246,7 +247,13 @@ fn media_args(target: &str) -> Vec<&'static str> {
             "-vf",
             "fps=12,scale='min(720,iw)':-2:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer",
         ],
+        "webp" => &[
+            "-an", "-vf", "fps=12,scale='min(720,iw)':-2:flags=lanczos", "-c:v", "libwebp", "-quality", "75", "-loop",
+            "0",
+        ],
         "mp3" => &["-vn", "-c:a", "libmp3lame", "-q:a", "2"],
+        "wma" => &["-vn", "-c:a", "wmav2", "-b:a", "192k"],
+        "ac3" => &["-vn", "-c:a", "ac3", "-b:a", "384k"],
         "wav" => &["-vn", "-c:a", "pcm_s16le"],
         "aiff" => &["-vn", "-c:a", "pcm_s16be"],
         "flac" => &["-vn", "-c:a", "flac"],
@@ -366,7 +373,12 @@ pub struct Update {
 }
 
 fn stem(p: &Path) -> String {
-    p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into())
+    let s = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+    // "photos.tar.gz" -> "photos"
+    match ext_of(p).as_str() {
+        "gz" | "xz" | "bz2" => s.strip_suffix(".tar").map(str::to_string).unwrap_or(s),
+        _ => s,
+    }
 }
 pub fn ext_of(p: &Path) -> String {
     p.extension().map(|s| s.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
@@ -509,6 +521,12 @@ mod tests {
         ff(&["-f", "lavfi", "-i", "color=c=red:s=64x64", "-frames:v", "1", "red.png"]);
         std::fs::write(dir.join("note.md"), "# Title\n\nHello **world**.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n").unwrap();
         std::fs::write(dir.join("table.csv"), "name,value\nalpha,1\nbeta,2\n").unwrap();
+        std::fs::write(dir.join("rows.json"), r#"[{"a":1,"b":"x"},{"a":2,"c":true}]"#).unwrap();
+        std::fs::write(dir.join("talk.srt"), "1\n00:00:01,000 --> 00:00:02,500\nMerhaba\n").unwrap();
+        let font = Path::new("C:/Windows/Fonts/arial.ttf");
+        if font.exists() {
+            std::fs::copy(font, dir.join("arial.ttf")).unwrap();
+        }
 
         let steps = [
             ("note.md", "docx"),
@@ -518,6 +536,10 @@ mod tests {
             ("note.docx", "md"),
             ("table.csv", "xlsx"),
             ("table.xlsx", "pdf"),
+            ("table.xlsx", "json"),
+            ("rows.json", "xlsx"),
+            ("talk.srt", "vtt"),
+            ("red.png", "webp"),
             ("red.png", "jpg"),
             ("red.png", "ico"),
             ("red.png", "pdf"),
@@ -525,12 +547,20 @@ mod tests {
             ("clip.mov", "mp3"),
             ("clip.mov", "gif"),
             ("clip.mov", "webm"),
+            ("clip.mov", "webp"),
+            ("clip.mp3", "ogg"),
+            ("arial.ttf", "woff2"),
+            ("note.pdf", "md"),
         ];
         let out = dir.join("out");
         std::fs::create_dir_all(&out).unwrap();
         for (input, target) in steps {
             // Chain: later inputs are earlier outputs, so read from both places.
             let src = if dir.join(input).exists() { dir.join(input) } else { out.join(input) };
+            if !src.exists() {
+                println!("{input}: no fixture here, skipped");
+                continue;
+            }
             let job = Job { id: input.into(), input: src.to_string_lossy().into(), target: target.into() };
             let t = std::time::Instant::now();
             let res = run_job(&job, Some(&out), &|_| {});
@@ -547,4 +577,109 @@ mod tests {
         assert!(merged.is_ok(), "{merged:?}");
         shutdown();
     }
+
+    /// Timings on realistic inputs. `cargo test benchmark -- --ignored --nocapture`.
+    /// Writes a Markdown table to GITHUB_STEP_SUMMARY when that is set.
+    #[test]
+    #[ignore]
+    fn benchmark() {
+        set_engine_dir(PathBuf::from("engines"));
+        let dir = std::env::temp_dir().join("open-shift-bench");
+        let _ = std::fs::remove_dir_all(&dir);
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let ff = |args: &[&str]| {
+            let ok = cmd(ffmpeg()).args(["-loglevel", "error", "-y"]).args(args).current_dir(&dir).status().unwrap();
+            assert!(ok.success());
+        };
+        // 60 s of 1080p30 video with sound, and 24 photos of 12 MP.
+        ff(&["-f", "lavfi", "-i", "testsrc2=duration=60:size=1920x1080:rate=30", "-f", "lavfi", "-i",
+            "sine=frequency=440:duration=60", "-shortest", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac",
+            "film.mov"]);
+        ff(&["-f", "lavfi", "-i", "testsrc2=size=4000x3000:rate=1", "-frames:v", "24", "-q:v", "3", "photo%02d.jpg"]);
+        // A 60-page report and a 20 000-row table.
+        let mut md = String::new();
+        for ch in 1..=30 {
+            md += &format!("# Chapter {ch}\n\n");
+            for p in 0..12 {
+                md += &format!("Paragraph {p} of chapter {ch}. The quick brown fox jumps over the lazy dog, \
+                    and every sentence here exists to fill a realistic page with ordinary prose. ").repeat(3);
+                md += "\n\n";
+            }
+            md += "| Item | Qty | Price |\n|---|---|---|\n| Alpha | 3 | 9.50 |\n| Beta | 7 | 12.00 |\n\n";
+        }
+        std::fs::write(dir.join("report.md"), md).unwrap();
+        let mut csv = String::from("id,name,city,amount\n");
+        for i in 0..20_000 {
+            csv += &format!("{i},Customer {i},City {},{}.{:02}\n", i % 81, i * 7 % 1000, i % 100);
+        }
+        std::fs::write(dir.join("table.csv"), csv).unwrap();
+
+        let size = |p: &Path| {
+            let b = std::fs::metadata(p).map(|m| m.len() as f64).unwrap_or(0.0);
+            if b >= 1_048_576.0 { format!("{:.1} MB", b / 1_048_576.0) } else { format!("{:.0} KB", b / 1024.0) }
+        };
+        let mut rows: Vec<String> = Vec::new();
+        let mut time = |label: &str, input: &str, target: &str| {
+            let src = if dir.join(input).exists() { dir.join(input) } else { out.join(input) };
+            let job = Job { id: input.into(), input: src.to_string_lossy().into(), target: target.into() };
+            let t = std::time::Instant::now();
+            let res = run_job(&job, Some(&out), &|_| {}).unwrap_or_else(|e| panic!("{label}: {e}"));
+            let secs = t.elapsed().as_secs_f64();
+            let row = format!("| {label} | {} | {} | {secs:.2} s |", size(&src), size(Path::new(&res[0])));
+            println!("{row}");
+            rows.push(row);
+        };
+        time("Markdown → DOCX (60 pages)", "report.md", "docx");
+        time("DOCX → PDF (60 pages)", "report.docx", "pdf");
+        time("PDF → DOCX (60 pages)", "report.pdf", "docx");
+        time("PDF → PNG (60 pages, 150 dpi)", "report.pdf", "png");
+        time("CSV → XLSX (20 000 rows)", "table.csv", "xlsx");
+        time("XLSX → PDF (20 000 rows)", "table.xlsx", "pdf");
+        time("JPG → WEBP (12 MP)", "photo01.jpg", "webp");
+        time("JPG → PNG (12 MP)", "photo02.jpg", "png");
+        time("MOV → MP4 (1 min 1080p, container change)", "film.mov", "mp4");
+        time("MOV → MKV (1 min 1080p, container change)", "film.mov", "mkv");
+        time("MOV → WEBM (1 min 1080p, re-encode VP9)", "film.mov", "webm");
+        time("MOV → MP3 (1 min audio)", "film.mov", "mp3");
+        time("MOV → GIF (1 min, 720p 12 fps)", "film.mov", "gif");
+
+        // Batch: 22 photos to WebP, one by one and then in parallel as the app does.
+        let photos: Vec<String> = (3..=24).map(|i| format!("photo{i:02}.jpg")).collect();
+        let batch = |threads: usize, target: &'static str| {
+            let queue = std::sync::Mutex::new(photos.clone());
+            let t = std::time::Instant::now();
+            std::thread::scope(|sc| {
+                for _ in 0..threads {
+                    sc.spawn(|| loop {
+                        let Some(p) = queue.lock().unwrap().pop() else { break };
+                        let job = Job { id: p.clone(), input: dir.join(&p).to_string_lossy().into(), target: target.into() };
+                        run_job(&job, Some(&out), &|_| {}).unwrap();
+                    });
+                }
+            });
+            t.elapsed().as_secs_f64()
+        };
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 6);
+        let one = batch(1, "webp");
+        let many = batch(cores, "avif");
+        let many_webp = batch(cores, "webp");
+        rows.push(format!("| 22 photos → WEBP, one at a time | 22 files | | {one:.2} s |"));
+        rows.push(format!("| 22 photos → WEBP, {cores} in parallel | 22 files | | {many_webp:.2} s ({:.1}× faster) |", one / many_webp));
+        rows.push(format!("| 22 photos → AVIF, {cores} in parallel | 22 files | | {many:.2} s |"));
+        for r in &rows[rows.len() - 3..] {
+            println!("{r}");
+        }
+
+        if let Some(summary) = std::env::var_os("GITHUB_STEP_SUMMARY") {
+            let cpu = std::env::var("PROCESSOR_IDENTIFIER").unwrap_or_default();
+            let mut text = format!("### Performance\n\n{} cores {cpu}\n\n| Conversion | Input | Output | Time |\n|---|---|---|---|\n", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0));
+            text += &rows.join("\n");
+            text += "\n";
+            let mut f = std::fs::OpenOptions::new().append(true).create(true).open(summary).unwrap();
+            f.write_all(text.as_bytes()).unwrap();
+        }
+        shutdown();
+    }
+
 }

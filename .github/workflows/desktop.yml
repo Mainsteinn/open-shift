@@ -51,7 +51,14 @@ jobs:
         shell: pwsh
         run: |
           $env:OPEN_SHIFT_ENGINES = (Resolve-Path ../../engines).Path
-          cargo test --release -- --include-ignored --nocapture
+          cargo test --release -- --include-ignored --skip benchmark --nocapture
+
+      - name: Performance
+        working-directory: desktop/src-tauri
+        shell: pwsh
+        run: |
+          $env:OPEN_SHIFT_ENGINES = (Resolve-Path ../../engines).Path
+          cargo test --release benchmark -- --ignored --nocapture
 
       - name: Build installer
         working-directory: desktop

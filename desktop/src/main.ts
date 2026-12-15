@@ -59,6 +59,8 @@ const KIND: Record<string, [string, string, string]> = {
   video: ["#ff5a9a", "#c42a67", `<path d="M17 18.5v10l8.5-5z" fill="#fff"/>`],
   audio: ["#2fc6d9", "#0b8193", `<path d="M12 24v0M15 21v6M18 18v12M21 20v8M24 22v4M27 23v2" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`],
   text: ["#8a90a6", "#545a70", `<path d="M14 18h12M20 18v12" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`],
+  archive: ["#e0a72a", "#b07a0c", `<path d="M20 15v3m0 2v3m0 2v2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="2 1"/><rect x="17" y="27" width="6" height="4" rx="1" fill="#fff"/>`],
+  font: ["#6b6f86", "#3e4155", `<path d="M13 30l6-13h2l6 13M15.5 25h9" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`],
   other: ["#8a90a6", "#545a70", ""],
 };
 
@@ -79,7 +81,7 @@ const ICON = {
   retry: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
-const FILTERS = ["all", "document", "pdf", "sheet", "slides", "image", "video", "audio", "text"] as const;
+const FILTERS = ["all", "document", "pdf", "sheet", "slides", "image", "video", "audio", "text", "archive", "font"] as const;
 
 function commonTargets(): string[] {
   const waiting = visible().filter((i) => i.status !== "done");

@@ -27,13 +27,13 @@ const en = {
   dropHere: "Drop to add",
   offline: "Works offline",
   dropMore: "Drop more files or folders",
-  dropKinds: "Documents, PDFs, spreadsheets, slides, images, audio and video",
+  dropKinds: "Documents, PDFs, spreadsheets, slides, images, audio, video, archives and fonts",
   progress: (done: number, total: number) => `${done} / ${total} done`,
   reset: "reset",
   pct: (n: number) => `${n}%`,
   kinds: {
     all: "All", document: "Documents", pdf: "PDF", sheet: "Spreadsheets", slides: "Slides",
-    image: "Images", video: "Video", audio: "Audio", text: "Text",
+    image: "Images", video: "Video", audio: "Audio", text: "Text", archive: "Archives", font: "Fonts",
   } as Record<string, string>,
 };
 export type Strings = typeof en;
@@ -67,13 +67,13 @@ const tr: Strings = {
   dropHere: "Eklemek için bırakın",
   offline: "Çevrimdışı çalışır",
   dropMore: "Daha fazla dosya veya klasör bırakın",
-  dropKinds: "Belge, PDF, tablo, sunum, görsel, ses ve video",
+  dropKinds: "Belge, PDF, tablo, sunum, görsel, ses, video, arşiv ve yazı tipi",
   progress: (done: number, total: number) => `${done} / ${total} tamamlandı`,
   reset: "sıfırla",
   pct: (n: number) => `%${n}`,
   kinds: {
     all: "Tümü", document: "Belgeler", pdf: "PDF", sheet: "Tablolar", slides: "Sunumlar",
-    image: "Görseller", video: "Video", audio: "Ses", text: "Metin",
+    image: "Görseller", video: "Video", audio: "Ses", text: "Metin", archive: "Arşivler", font: "Yazı tipleri",
   },
 };
 

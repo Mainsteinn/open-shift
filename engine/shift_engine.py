@@ -31,13 +31,24 @@ RASTER_SAVE = {
     "tiff": ("TIFF", {"compression": "tiff_lzw"}),
     "ico": ("ICO", {"sizes": [(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]}),
     "avif": ("AVIF", {"quality": 80}),
+    "jp2": ("JPEG2000", {"quality_mode": "dB", "quality_layers": [38]}),
+    "tga": ("TGA", {"compression": "tga_rle"}),
     "pdf": ("PDF", {"resolution": 150.0}),
 }
 NO_ALPHA = {"JPEG", "BMP", "PDF"}
 
 
+RAW_EXT = {".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".pef", ".srw"}
+
+
 def open_image(path):
     ext = os.path.splitext(path)[1].lower()
+    if ext in RAW_EXT:
+        import rawpy
+
+        with rawpy.imread(path) as raw:
+            rgb = raw.postprocess(use_camera_wb=True, output_bps=8)
+        return Image.fromarray(rgb)
     if ext == ".svg":
         import pymupdf
 
@@ -147,6 +158,116 @@ def merge_pdf(job):
     return [job["output"]]
 
 
+def csv_to_json(job):
+    import csv
+
+    with open(job["input"], newline="", encoding="utf-8-sig") as f:
+        sample = f.read(65536)
+        f.seek(0)
+        try:
+            dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+        except csv.Error:
+            dialect = csv.excel
+        rows = list(csv.DictReader(f, dialect=dialect))
+    with open(job["output"], "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False, indent=2)
+    return [job["output"]]
+
+
+def json_to_csv(job):
+    import csv
+
+    with open(job["input"], encoding="utf-8-sig") as f:
+        data = json.load(f)
+    if isinstance(data, dict):
+        # {"items": [...]} or a single record
+        lists = [v for v in data.values() if isinstance(v, list)]
+        data = lists[0] if len(lists) == 1 else [data]
+    if not isinstance(data, list):
+        data = [data]
+    rows = [r if isinstance(r, dict) else {"value": r} for r in data]
+    cols = []
+    for r in rows:
+        for k in r:
+            if k not in cols:
+                cols.append(k)
+
+    def cell(v):
+        return json.dumps(v, ensure_ascii=False) if isinstance(v, (dict, list)) else v
+
+    with open(job["output"], "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=cols)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: cell(v) for k, v in r.items()})
+    return [job["output"]]
+
+
+def archive(job, target):
+    """Repacks an archive (or compresses a single .gz/.xz/.bz2 file)."""
+    import shutil
+    import tarfile
+    import tempfile
+    import zipfile
+
+    import py7zr
+
+    src = job["input"]
+    work = tempfile.mkdtemp(prefix="shift-arc-")
+    try:
+        root = os.path.join(work, "x")
+        os.makedirs(root)
+        if zipfile.is_zipfile(src):
+            with zipfile.ZipFile(src) as z:
+                z.extractall(root)
+        elif py7zr.is_7zfile(src):
+            with py7zr.SevenZipFile(src) as z:
+                z.extractall(root)
+        elif tarfile.is_tarfile(src):
+            with tarfile.open(src) as t:
+                t.extractall(root, filter="data")
+        else:
+            import bz2
+            import gzip
+            import lzma
+
+            opener = {".gz": gzip.open, ".xz": lzma.open, ".bz2": bz2.open}[os.path.splitext(src)[1].lower()]
+            name = os.path.splitext(os.path.basename(src))[0]
+            with opener(src, "rb") as fi, open(os.path.join(root, name), "wb") as fo:
+                shutil.copyfileobj(fi, fo)
+        out = job["output"]
+        if target == "zip":
+            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+                for d, _, files in os.walk(root):
+                    for fn in files:
+                        p = os.path.join(d, fn)
+                        z.write(p, os.path.relpath(p, root))
+        elif target == "7z":
+            with py7zr.SevenZipFile(out, "w") as z:
+                for name in sorted(os.listdir(root)):
+                    z.writeall(os.path.join(root, name), arcname=name)
+        else:
+            mode = {"tgz": "w:gz", "txz": "w:xz", "tar": "w"}[target]
+            with tarfile.open(out, mode) as t:
+                for name in sorted(os.listdir(root)):
+                    t.add(os.path.join(root, name), arcname=name)
+        return [out]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def font(job, target):
+    from fontTools.ttLib import TTFont
+
+    f = TTFont(job["input"])
+    f.flavor = {"woff": "woff", "woff2": "woff2"}.get(target)
+    if target in ("ttf", "otf"):
+        # The outline type decides the real format; the name follows the target.
+        f.flavor = None
+    f.save(job["output"])
+    return [job["output"]]
+
+
 def run(job):
     op = job["op"]
     target = os.path.splitext(job["output"])[1].lstrip(".").lower()
@@ -160,6 +281,14 @@ def run(job):
         return pdf_to_docx(job)
     if op == "merge-pdf":
         return merge_pdf(job)
+    if op == "csv-json":
+        return csv_to_json(job)
+    if op == "json-csv":
+        return json_to_csv(job)
+    if op == "archive":
+        return archive(job, target)
+    if op == "font":
+        return font(job, target)
     raise ValueError(f"unknown op {op}")
 
 

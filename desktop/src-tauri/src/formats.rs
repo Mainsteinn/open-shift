@@ -16,24 +16,37 @@ pub enum Step {
 
 pub type Route = Vec<(Step, &'static str)>;
 
-const WRITER: &[&str] = &["doc", "docx", "docm", "dot", "dotx", "odt", "ott", "rtf", "wps", "wpd", "txt"];
-const CALC: &[&str] = &["xls", "xlsx", "xlsm", "xlsb", "ods", "ots", "csv", "tsv"];
-const IMPRESS: &[&str] = &["ppt", "pptx", "pps", "ppsx", "pot", "potx", "odp", "key"];
+const WRITER: &[&str] = &[
+    "doc", "docx", "docm", "dot", "dotx", "odt", "ott", "fodt", "rtf", "wps", "wpd", "txt", "pages", "abw", "hwp",
+    "lwp", "sxw",
+];
+const CALC: &[&str] = &[
+    "xls", "xlsx", "xlsm", "xlsb", "ods", "ots", "fods", "csv", "tsv", "numbers", "dif", "slk", "dbf", "sxc",
+];
+const IMPRESS: &[&str] = &["ppt", "pptx", "pps", "ppsx", "pot", "potx", "odp", "fodp", "key", "sxi"];
+const DRAW: &[&str] = &["vsd", "vsdx", "vdx", "odg", "pub", "cdr", "wpg"];
 const IMAGE: &[&str] = &[
     "png", "jpg", "jpeg", "jfif", "webp", "gif", "bmp", "tif", "tiff", "ico", "heic", "heif", "avif", "svg", "tga",
-    "psd", "ppm",
+    "psd", "ppm", "pgm", "pbm", "jp2", "j2k", "dds", "pcx", "qoi", "icns",
 ];
+/// Camera RAW files (read only).
+const RAW: &[&str] = &["dng", "cr2", "cr3", "nef", "arw", "orf", "rw2", "raf", "pef", "srw"];
+const SUBTITLE: &[&str] = &["srt", "vtt", "ass", "ssa"];
+const ARCHIVE: &[&str] = &["zip", "7z", "tar", "tgz", "gz", "txz", "xz", "bz2", "tbz2"];
+const FONT: &[&str] = &["ttf", "otf", "woff", "woff2"];
 const VIDEO: &[&str] = &[
-    "mp4", "mkv", "mov", "avi", "webm", "flv", "wmv", "m4v", "mpg", "mpeg", "3gp", "ts", "mts",
+    "mp4", "mkv", "mov", "avi", "webm", "flv", "wmv", "m4v", "mpg", "mpeg", "3gp", "ts", "mts", "m2ts", "ogv", "vob",
+    "mxf", "asf", "rm", "rmvb", "divx", "f4v",
 ];
 const AUDIO: &[&str] = &[
-    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aiff", "aif", "amr",
+    "mp3", "wav", "flac", "aac", "m4a", "ogg", "oga", "opus", "wma", "aiff", "aif", "amr", "ac3", "dts", "mka", "caf",
+    "au", "m4b",
 ];
-const MARKUP: &[&str] = &["md", "markdown", "rst", "org", "tex", "epub", "ipynb", "html", "htm"];
+const MARKUP: &[&str] = &["md", "markdown", "rst", "org", "tex", "epub", "fb2", "ipynb", "html", "htm", "textile", "typ"];
 
-const IMAGE_OUT: &[&str] = &["png", "jpg", "webp", "gif", "bmp", "tiff", "ico", "avif", "pdf"];
-const VIDEO_OUT: &[&str] = &["mp4", "mkv", "webm", "mov", "avi", "gif", "mp3", "wav", "m4a", "ogg", "flac"];
-const AUDIO_OUT: &[&str] = &["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "aiff"];
+const IMAGE_OUT: &[&str] = &["png", "jpg", "webp", "avif", "gif", "bmp", "tiff", "ico", "jp2", "tga", "pdf"];
+const VIDEO_OUT: &[&str] = &["mp4", "mkv", "webm", "mov", "avi", "gif", "webp", "mp3", "wav", "m4a", "ogg", "flac"];
+const AUDIO_OUT: &[&str] = &["mp3", "wav", "flac", "m4a", "aac", "ogg", "opus", "aiff", "wma", "ac3"];
 
 /// Broad kind of a file, used by the interface for colour and icon.
 pub fn kind(ext: &str) -> &'static str {
@@ -42,18 +55,22 @@ pub fn kind(ext: &str) -> &'static str {
         "pdf"
     } else if CALC.contains(&e) {
         "sheet"
-    } else if IMPRESS.contains(&e) {
+    } else if IMPRESS.contains(&e) || DRAW.contains(&e) {
         "slides"
     } else if WRITER.contains(&e) {
         "document"
-    } else if IMAGE.contains(&e) {
+    } else if IMAGE.contains(&e) || RAW.contains(&e) {
         "image"
     } else if VIDEO.contains(&e) {
         "video"
     } else if AUDIO.contains(&e) {
         "audio"
-    } else if MARKUP.contains(&e) {
+    } else if MARKUP.contains(&e) || SUBTITLE.contains(&e) || e == "json" {
         "text"
+    } else if ARCHIVE.contains(&e) {
+        "archive"
+    } else if FONT.contains(&e) {
+        "font"
     } else {
         "other"
     }
@@ -77,6 +94,8 @@ fn office_filter(family: &str, target: &str) -> &'static str {
         ("impress", "pptx") => "pptx:Impress MS PowerPoint 2007 XML",
         ("impress", "ppt") => "ppt:MS PowerPoint 97",
         ("impress", "odp") => "odp",
+        ("draw", "odg") => "odg",
+        ("draw", "svg") => "svg:draw_svg_Export",
         _ => "",
     }
 }
@@ -88,6 +107,8 @@ fn same(a: &str, b: &str) -> bool {
         "htm" => "html",
         "markdown" => "md",
         "aif" => "aiff",
+        "j2k" => "jp2",
+        "tbz2" => "bz2",
         "oga" => "ogg",
         other => other,
     }
@@ -142,6 +163,51 @@ pub fn routes(ext: &str) -> Vec<(&'static str, Route)> {
                 out.push((t, office("calc", t)));
             }
         }
+        if e == "csv" {
+            out.push(("json", vec![(Step::Engine("csv-json"), "json")]));
+        } else {
+            out.push((
+                "json",
+                vec![(Step::Office(office_filter("calc", "csv")), "csv"), (Step::Engine("csv-json"), "json")],
+            ));
+        }
+    } else if e == "json" {
+        out.push(("csv", vec![(Step::Engine("json-csv"), "csv")]));
+        out.push((
+            "xlsx",
+            vec![(Step::Engine("json-csv"), "csv"), (Step::Office(office_filter("calc", "xlsx")), "xlsx")],
+        ));
+    } else if DRAW.contains(&e) {
+        for t in ["pdf", "svg", "odg"] {
+            if !same(e, t) {
+                out.push((t, office("draw", t)));
+            }
+        }
+        for t in ["png", "jpg"] {
+            out.push((t, vec![(Step::Office("pdf"), "pdf"), (Step::Engine("pdf-raster"), t)]));
+        }
+    } else if RAW.contains(&e) {
+        for t in ["jpg", "png", "tiff", "webp", "avif"] {
+            out.push((t, vec![(Step::Engine("image"), t)]));
+        }
+    } else if SUBTITLE.contains(&e) {
+        for t in ["srt", "vtt", "ass"] {
+            if !same(e, t) && !(e == "ssa" && t == "ass") {
+                out.push((t, vec![(Step::Media, t)]));
+            }
+        }
+    } else if ARCHIVE.contains(&e) {
+        for t in ["zip", "7z", "tgz", "txz", "tar"] {
+            if !same(e, t) {
+                out.push((t, vec![(Step::Engine("archive"), t)]));
+            }
+        }
+    } else if FONT.contains(&e) {
+        for t in ["ttf", "otf", "woff", "woff2"] {
+            if !same(e, t) {
+                out.push((t, vec![(Step::Engine("font"), t)]));
+            }
+        }
     } else if IMPRESS.contains(&e) {
         for t in ["pdf", "pptx", "odp", "ppt"] {
             if !same(e, t) {
@@ -175,7 +241,7 @@ pub fn routes(ext: &str) -> Vec<(&'static str, Route)> {
             }
         }
     } else if MARKUP.contains(&e) {
-        for t in ["pdf", "docx", "html", "md", "odt", "epub", "rst", "txt"] {
+        for t in ["pdf", "docx", "html", "md", "odt", "epub", "fb2", "rst", "tex", "txt"] {
             if same(e, t) {
                 continue;
             }
@@ -216,11 +282,17 @@ mod tests {
         assert!(route("mkv", "mp4").is_some());
         assert!(route("md", "pdf").is_some());
         assert!(route("xyz", "pdf").is_none());
+        assert!(route("vsdx", "png").is_some());
+        assert!(route("srt", "vtt").is_some());
+        assert!(route("zip", "7z").is_some());
+        assert!(route("xlsx", "json").unwrap().len() == 2);
+        assert!(route("woff2", "ttf").is_some());
+        assert!(route("cr2", "jpg").is_some());
     }
 
     #[test]
     fn every_office_step_has_a_filter() {
-        for ext in WRITER.iter().chain(CALC).chain(IMPRESS).chain(MARKUP).chain(&["pdf"]) {
+        for ext in WRITER.iter().chain(CALC).chain(IMPRESS).chain(DRAW).chain(MARKUP).chain(&["pdf", "json"]) {
             for (t, r) in routes(ext) {
                 for (s, _) in r {
                     if let Step::Office(f) = s {
