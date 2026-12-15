@@ -18,14 +18,12 @@ let outDir: string | null = localStorage.getItem("outDir") || null;
 let busy = false;
 let notice = "";
 let seq = 0;
+let filter: string = "all";
 
 const app = document.getElementById("app")!;
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-const KIND_LABEL: Record<string, string> = {
-  pdf: "PDF", document: "DOC", sheet: "XLS", slides: "PPT", image: "IMG", video: "VID", audio: "AUD", text: "TXT",
-};
 
 /** Remembered choice per source format, e.g. docx -> pdf. */
 const prefs: Record<string, string> = JSON.parse(localStorage.getItem("targets") || "{}");
@@ -49,33 +47,60 @@ function applyTheme() {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
 
-const ICON = {
-  logo: `<svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c6cff"/><stop offset="1" stop-color="#20c9a5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#lg)"/><path d="M9 12h11l-3-3M23 20H12l3 3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  upload: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  sun: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
-  moon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
-  x: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
-  check: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  folder: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
-  arrow: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c6cff"/><stop offset="1" stop-color="#20c9a5"/></linearGradient></defs><rect class="lbg" x="1" y="1" width="62" height="62" rx="18" stroke-width="2"/><rect class="l1" x="12" y="14" width="26" height="32" rx="5"/><rect class="l2" x="19" y="18" width="26" height="32" rx="5"/><rect x="26" y="22" width="26" height="32" rx="5" fill="url(#lg)"/><path d="M32 38h14m-5-5 5 5-5 5" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/** Kind colours (top, bottom of the gradient) and a small symbol drawn on the page. */
+const KIND: Record<string, [string, string, string]> = {
+  document: ["#4f86ff", "#2a5ad6", `<path d="M13 19h14M13 23.5h14M13 28h9" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`],
+  pdf: ["#ff5d62", "#d0303a", `<path d="M14 29c3-2 6-8 6-12 0-2-2-2-2 0 0 4 5 9 9 10 2 .4 2-1.5 0-1.5-4 0-10 2-13 3.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`],
+  sheet: ["#2cbf74", "#138048", `<path d="M12 18h16v11H12zM12 22h16M12 25.5h16M18 18v11" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`],
+  slides: ["#ff9a4d", "#d65f12", `<rect x="12" y="18" width="16" height="10" rx="1.5" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M20 28v3m-3 0h6" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>`],
+  image: ["#b46bff", "#7c33d6", `<circle cx="16" cy="20" r="2" fill="#fff"/><path d="M11 30l6-6 4 4 3-3 5 5z" fill="#fff"/>`],
+  video: ["#ff5a9a", "#c42a67", `<path d="M17 18.5v10l8.5-5z" fill="#fff"/>`],
+  audio: ["#2fc6d9", "#0b8193", `<path d="M12 24v0M15 21v6M18 18v12M21 20v8M24 22v4M27 23v2" stroke="#fff" stroke-width="2" stroke-linecap="round"/>`],
+  text: ["#8a90a6", "#545a70", `<path d="M14 18h12M20 18v12" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>`],
+  other: ["#8a90a6", "#545a70", ""],
 };
 
+function fileIcon(kind: string, ext: string) {
+  const [a, b, sym] = KIND[kind] || KIND.other;
+  const id = `g-${kind}`;
+  return `<svg class="ficon" viewBox="0 0 40 48" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><path d="M6 1h20l13 13v27a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6V7a6 6 0 0 1 6-6z" fill="url(#${id})"/><path d="M26 1v8a5 5 0 0 0 5 5h8" fill="#fff" opacity=".35"/>${sym}<text x="20" y="42" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fff" font-family="Inter, Segoe UI, sans-serif" letter-spacing=".3">${esc(ext.slice(0, 4).toUpperCase())}</text></svg>`;
+}
+
+const ICON = {
+  upload: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  sun: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  moon: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
+  auto: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>`,
+  x: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+  check: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  folder: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>`,
+  retry: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
+const FILTERS = ["all", "document", "pdf", "sheet", "slides", "image", "video", "audio", "text"] as const;
+
 function commonTargets(): string[] {
-  const waiting = items.filter((i) => i.status !== "done");
+  const waiting = visible().filter((i) => i.status !== "done");
   if (!waiting.length) return [];
   return waiting[0].targets.filter((tg) => waiting.every((i) => i.targets.includes(tg)));
 }
 
+function visible() {
+  return filter === "all" ? items : items.filter((i) => i.kind === filter);
+}
+
 function header() {
   const th = localStorage.getItem("theme") || "system";
-  const dark = document.documentElement.dataset.theme === "dark";
   return `<header class="bar">
-    <div class="brand">${ICON.logo}<span>Open Shift</span><small>${t.offline}</small></div>
+    <div class="brand">${LOGO}<span>Open Shift</span></div>
     <div class="tools">
+      <span class="status"><i></i>${t.offline}</span>
       <div class="seg" role="group" aria-label="${t.language}">
-        ${(["en", "tr"] as Lang[]).map((l) => `<button data-lang="${l}" class="${l === lang ? "on" : ""}">${l.toUpperCase()}</button>`).join("")}
+        ${(["tr", "en"] as Lang[]).map((l) => `<button data-lang="${l}" class="${l === lang ? "on" : ""}">${l.toUpperCase()}</button>`).join("")}
       </div>
-      <button class="icon" data-act="theme" title="${t.theme}: ${th}">${dark ? ICON.moon : ICON.sun}</button>
+      <button class="icon" data-act="theme" title="${t.theme}" aria-label="${t.theme}">${th === "dark" ? ICON.moon : th === "light" ? ICON.sun : ICON.auto}</button>
     </div>
   </header>`;
 }
@@ -93,71 +118,92 @@ function empty() {
   </section>`;
 }
 
-function row(i: Item) {
-  const opts = i.targets.map((tg) => `<option value="${tg}" ${tg === i.target ? "selected" : ""}>${tg.toUpperCase()}</option>`).join("");
-  let state = "";
-  if (i.status === "running") {
-    state = `<div class="prog ${i.progress > 0 ? "" : "indet"}"><i style="width:${Math.round(i.progress * 100)}%"></i></div>`;
-  } else if (i.status === "done") {
-    state = `<span class="ok">${ICON.check}${t.done}</span>
-      <button class="link" data-open="${i.id}">${t.open}</button>
-      <button class="link" data-show="${i.id}">${t.show}</button>`;
-  } else if (i.status === "error") {
-    state = `<span class="err" title="${esc(i.error || "")}">${esc(i.error || "error")}</span>`;
-  } else {
-    state = `<span class="muted">${t.queued}</span>`;
-  }
-  return `<li class="row ${i.status}" data-id="${i.id}">
-    <span class="badge k-${i.kind}">${KIND_LABEL[i.kind] || "FILE"}</span>
-    <div class="meta"><b title="${esc(i.path)}">${esc(i.name)}</b><small>${i.ext.toUpperCase()} · ${size(i.size)}</small></div>
-    <div class="to">${ICON.arrow}<select data-target="${i.id}" ${busy || i.status === "done" ? "disabled" : ""}>${opts}</select></div>
-    <div class="state">${state}</div>
-    <button class="icon sm" data-remove="${i.id}" title="${t.remove}" ${busy ? "disabled" : ""}>${ICON.x}</button>
+function card(i: Item) {
+  const opts = i.targets.map((tg) => `<option value="${tg}" ${tg === i.target ? "selected" : ""}>→ ${tg.toUpperCase()}</option>`).join("");
+  let sub = `${size(i.size)} · `;
+  if (i.status === "running") sub += i.progress > 0 ? t.pct(Math.round(i.progress * 100)) : t.running;
+  else if (i.status === "done") sub += t.done;
+  else if (i.status === "error") sub = `<span class="err" title="${esc(i.error || "")}">${esc(i.error || "error")}</span>`;
+  else sub += t.queued;
+  const locked = busy || i.status === "done";
+  const actions =
+    i.status === "done"
+      ? `<button class="act ok" data-open="${i.id}" title="${t.open}" aria-label="${t.open}">${ICON.check}</button>
+         <button class="act" data-show="${i.id}" title="${t.show}" aria-label="${t.show}">${ICON.folder}</button>`
+      : `<button class="act rm" data-remove="${i.id}" title="${t.remove}" aria-label="${t.remove}" ${busy ? "disabled" : ""}>${ICON.x}</button>`;
+  const pct = i.status === "done" ? 100 : i.status === "running" ? Math.max(4, Math.round(i.progress * 100)) : 0;
+  return `<li class="card ${i.status}" data-id="${i.id}">
+    ${fileIcon(i.kind, i.ext)}
+    <div class="meta"><b title="${esc(i.path)}">${esc(i.name)}</b><small>${sub}</small></div>
+    <label class="pill ${i.status === "done" ? "done" : ""}"><select data-target="${i.id}" ${locked ? "disabled" : ""} aria-label="${esc(i.name)}">${opts}</select></label>
+    ${actions}
+    <i class="line ${i.status === "running" && i.progress === 0 ? "indet" : ""}" style="width:${pct}%"></i>
   </li>`;
 }
 
+function ring(frac: number) {
+  const c = 2 * Math.PI * 14;
+  return `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle cx="18" cy="18" r="14" class="fg" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - frac)).toFixed(1)}" transform="rotate(-90 18 18)"/></svg>`;
+}
+
 function list() {
+  const shown = visible();
   const common = commonTargets();
-  const allSame = common.length && items.filter((i) => i.status !== "done").every((i) => i.target === items.find((x) => x.status !== "done")!.target);
-  const current = allSame ? items.find((x) => x.status !== "done")!.target : "";
+  const pending = shown.filter((i) => i.status !== "done");
+  const current = pending.length && pending.every((i) => i.target === pending[0].target) ? pending[0].target : "";
   const waiting = items.filter((i) => i.status === "queued" || i.status === "error").length;
+  const doneN = items.filter((i) => i.status === "done").length;
+  const frac = items.length ? items.reduce((s, i) => s + (i.status === "done" ? 1 : i.status === "running" ? i.progress : 0), 0) / items.length : 0;
   const canMerge = items.length > 1 && items.every((i) => i.mergeable);
+  const counts = new Map<string, number>();
+  for (const i of items) counts.set(i.kind, (counts.get(i.kind) || 0) + 1);
+  const tabs = FILTERS.filter((f) => f === "all" || counts.has(f));
   const folderName = outDir ? outDir.split(/[\\/]/).filter(Boolean).pop() : t.nextTo;
-  return `<section class="work">
-    <div class="toolbar">
+  return `<section class="strip" data-act="choose">
+      <span class="strip-icon">${ICON.upload}</span>
+      <span class="strip-text"><b>${t.dropMore}</b><small>${t.dropKinds}</small></span>
+      <button class="ghost sm" data-act="choose" ${busy ? "disabled" : ""}>${t.choose}</button>
+    </section>
+    <nav class="tabs">
+      ${tabs.length > 2 ? tabs.map((f) => `<button data-filter="${f}" class="${f === filter ? "on" : ""}">${t.kinds[f]}<span>${f === "all" ? items.length : counts.get(f)}</span></button>`).join("") : ""}
+      <span class="grow"></span>
       <label class="all">${t.convertAll}
         <select data-act="all" ${busy || !common.length ? "disabled" : ""}>
           ${current ? "" : `<option value="">${t.mixed}</option>`}
           ${common.map((tg) => `<option value="${tg}" ${tg === current ? "selected" : ""}>${tg.toUpperCase()}</option>`).join("")}
         </select>
       </label>
-      <span class="grow"></span>
-      <button class="ghost" data-act="choose" ${busy ? "disabled" : ""}>${t.add}</button>
-      <button class="ghost" data-act="clear" ${busy ? "disabled" : ""}>${t.clear}</button>
-    </div>
-    <ul class="list">${items.map(row).join("")}</ul>
-    <footer class="foot">
-      <div class="dest">${ICON.folder}<span>${t.saveTo}</span>
-        <button class="chip" data-act="folder" title="${esc(outDir || "")}" ${busy ? "disabled" : ""}>${esc(folderName || "")}</button>
-        ${outDir ? `<button class="icon sm" data-act="nofolder" title="${t.nextTo}">${ICON.x}</button>` : ""}
+      <button class="ghost sm" data-act="clear" ${busy ? "disabled" : ""}>${t.clear}</button>
+    </nav>
+    <ul class="grid">${shown.map(card).join("")}</ul>
+    <footer class="dock">
+      ${ring(frac)}
+      <div class="dock-text">
+        <b>${notice ? esc(notice) : t.progress(doneN, items.length)}</b>
+        <small>${t.saveTo}: <button class="link" data-act="folder" title="${esc(outDir || "")}" ${busy ? "disabled" : ""}>${esc(folderName || "")}</button>${outDir ? ` · <button class="link" data-act="nofolder">${t.reset}</button>` : ""}</small>
       </div>
-      <span class="grow muted">${esc(notice) || t.files(items.length)}</span>
+      <span class="grow"></span>
       ${canMerge && !busy ? `<button class="ghost" data-act="merge">${t.combine}</button>` : ""}
       ${busy
         ? `<button class="danger" data-act="cancel">${t.cancel}</button>`
-        : `<button class="primary" data-act="convert" ${waiting ? "" : "disabled"}>${t.convert}${waiting ? ` (${waiting})` : ""}</button>`}
-    </footer>
-  </section>`;
+        : `<button class="primary" data-act="convert" ${waiting ? "" : "disabled"}>${t.convert}${waiting ? ` · ${waiting}` : ""}</button>`}
+    </footer>`;
 }
 
 function render() {
   document.documentElement.lang = lang;
-  app.innerHTML = header() + (items.length ? list() : empty()) + `<div class="dropveil"><div>${ICON.upload}<span>${t.dropHere}</span></div></div>`;
+  app.innerHTML = `<div class="glow a"></div><div class="glow b"></div>` + header() + (items.length ? `<main class="work">${list()}</main>` : empty()) + `<div class="dropveil"><div>${ICON.upload}<span>${t.dropHere}</span></div></div>`;
 }
 
 function updateRow(i: Item) {
   const el = app.querySelector(`li[data-id="${i.id}"]`);
-  if (el) el.outerHTML = row(i);
+  if (el) el.outerHTML = card(i);
+  const dock = app.querySelector(".dock");
+  if (dock) {
+    const frac = items.reduce((s, x) => s + (x.status === "done" ? 1 : x.status === "running" ? x.progress : 0), 0) / items.length;
+    dock.querySelector(".ring")!.outerHTML = ring(frac);
+    dock.querySelector(".dock-text b")!.textContent = t.progress(items.filter((x) => x.status === "done").length, items.length);
+  }
 }
 
 async function addPaths(paths: string[]) {
@@ -209,8 +255,13 @@ app.addEventListener("click", async (e) => {
     localStorage.setItem("lang", lang);
     return render();
   }
+  if (el.dataset.filter) {
+    filter = el.dataset.filter;
+    return render();
+  }
   if (el.dataset.remove) {
     items = items.filter((i) => i.id !== el.dataset.remove);
+    if (!visible().length) filter = "all";
     return render();
   }
   if (el.dataset.open) return backend.open(items.find((i) => i.id === el.dataset.open)!.outputs[0]);
@@ -218,6 +269,7 @@ app.addEventListener("click", async (e) => {
   if (act === "choose" && !busy) return addPaths(await backend.pickFiles());
   if (act === "clear") {
     items = [];
+    filter = "all";
     notice = "";
     return render();
   }
@@ -268,7 +320,7 @@ app.addEventListener("change", (e) => {
     localStorage.setItem("targets", JSON.stringify(prefs));
     render();
   } else if (el.dataset.act === "all" && el.value) {
-    for (const i of items) if (i.status !== "done" && i.targets.includes(el.value)) {
+    for (const i of visible()) if (i.status !== "done" && i.targets.includes(el.value)) {
       i.target = el.value;
       prefs[i.ext] = el.value;
     }
