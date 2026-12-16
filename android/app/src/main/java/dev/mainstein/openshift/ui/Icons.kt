@@ -133,6 +133,20 @@ fun Glyph(name: String, color: Color, modifier: Modifier = Modifier.size(20.dp))
                         line(12f + c * 6.5f, 12f + n * 6.5f, 12f + c * 9f, 12f + n * 9f)
                     }
                 }
+                "edit" -> { line(4f, 20f, 8f, 20f, 19f, 9f, 15f, 5f, 4f, 16f, 4f, 20f); line(13.5f, 6.5f, 17.5f, 10.5f) }
+                "select" -> line(6f, 3f, 18f, 12f, 12.5f, 13.2f, 15f, 19f, 12.5f, 20.2f, 9.9f, 14.4f, 6f, 18f, 6f, 3f)
+                "text" -> { line(5f, 6f, 5f, 4f, 19f, 4f, 19f, 6f); line(12f, 4f, 12f, 20f); line(9f, 20f, 15f, 20f) }
+                "highlight" -> { line(14.5f, 4.5f, 19.5f, 9.5f, 11f, 18f, 6f, 18f, 6f, 13f, 14.5f, 4.5f); line(4f, 21f, 20f, 21f) }
+                "ink" -> drawPath(Path().apply {
+                    moveTo(3f, 17f); cubicTo(6f, 11f, 8f, 8f, 10f, 8f); cubicTo(13f, 8f, 9f, 17f, 12f, 17f)
+                    cubicTo(14f, 17f, 15f, 13f, 17f, 13f); cubicTo(18.5f, 13f, 19f, 15f, 21f, 15f)
+                }, color, style = s)
+                "sign" -> { drawPath(Path().apply {
+                    moveTo(3f, 18f); cubicTo(5f, 17f, 6f, 13f, 8f, 13f); cubicTo(10f, 13f, 9f, 17f, 11f, 17f)
+                    cubicTo(13f, 17f, 14f, 11f, 16f, 11f); cubicTo(18f, 11f, 17f, 14f, 19f, 14f)
+                }, color, style = s); line(3f, 21f, 21f, 21f) }
+                "undo" -> { line(9f, 4f, 4f, 9f, 9f, 14f); drawPath(Path().apply { moveTo(4f, 9f); lineTo(14f, 9f); cubicTo(18f, 9f, 20f, 12f, 20f, 14.5f); cubicTo(20f, 17f, 18f, 20f, 14f, 20f); lineTo(10f, 20f) }, color, style = s) }
+                "trash" -> { line(5f, 7f, 19f, 7f); line(10f, 7f, 10f, 5f, 14f, 5f, 14f, 7f); line(7f, 7f, 8f, 20f, 16f, 20f, 17f, 7f) }
                 "plus" -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
                 "x" -> { line(6.5f, 6.5f, 17.5f, 17.5f); line(17.5f, 6.5f, 6.5f, 17.5f) }
                 "check" -> line(5f, 12.5f, 9.5f, 17f, 19f, 7.5f)

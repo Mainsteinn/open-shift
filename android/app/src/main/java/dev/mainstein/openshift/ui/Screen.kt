@@ -70,13 +70,14 @@ class Actions(
     val share: (Item) -> Unit,
     val openUri: (android.net.Uri) -> Unit,
     val openEntry: (HistoryEntry) -> Unit,
+    val pickPdf: () -> Unit,
     val shareEntry: (HistoryEntry) -> Unit,
     val version: String,
 )
 
-private val PAGES = listOf("convert", "pdf", "history", "settings")
-private val R4 = RoundedCornerShape(4.dp)
-private val R6 = RoundedCornerShape(6.dp)
+private val PAGES = listOf("convert", "edit", "pdf", "history", "settings")
+internal val R4 = RoundedCornerShape(4.dp)
+internal val R6 = RoundedCornerShape(6.dp)
 
 @Composable
 fun MainScreen(m: AppModel, a: Actions) {
@@ -173,6 +174,7 @@ private fun BottomNav(m: AppModel) {
 private fun Page(m: AppModel, a: Actions) {
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (m.page) {
+            "edit" -> EditPage(m, a)
             "pdf" -> PdfPage(m, a)
             "history" -> HistoryPage(m, a)
             "settings" -> SettingsPage(m, a)
@@ -182,7 +184,7 @@ private fun Page(m: AppModel, a: Actions) {
 }
 
 @Composable
-private fun Title(text: String, actions: @Composable () -> Unit = {}) {
+internal fun Title(text: String, actions: @Composable () -> Unit = {}) {
     val p = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -191,7 +193,7 @@ private fun Title(text: String, actions: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun Std(text: String, glyph: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Std(text: String, glyph: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier.height(36.dp).clip(R4).background(p.ctl).border(1.dp, p.ctlLine, R4)
@@ -205,7 +207,7 @@ private fun Std(text: String, glyph: String? = null, enabled: Boolean = true, on
 }
 
 @Composable
-private fun AccentButton(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun AccentButton(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         modifier.height(40.dp).clip(R4).background(if (enabled) p.accent else p.accent.copy(alpha = 0.4f))
@@ -215,7 +217,7 @@ private fun AccentButton(text: String, enabled: Boolean, modifier: Modifier = Mo
 }
 
 @Composable
-private fun IconBtn(glyph: String, label: String, tint: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun IconBtn(glyph: String, label: String, tint: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
         Modifier.size(40.dp).clip(R4).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
@@ -223,7 +225,7 @@ private fun IconBtn(glyph: String, label: String, tint: Color? = null, enabled: 
     ) { Glyph(glyph, (tint ?: p.muted).copy(alpha = if (enabled) 1f else 0.35f), Modifier.size(18.dp)) }
 }
 
-private fun Modifier.dashed(color: Color) = drawBehind {
+internal fun Modifier.dashed(color: Color) = drawBehind {
     drawRoundRect(
         color, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
         cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
@@ -306,10 +308,10 @@ private fun ColumnScope.ConvertPage(m: AppModel, a: Actions) {
     }
 }
 
-private fun folderName(m: AppModel) = m.outDir?.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifBlank { null }
+internal fun folderName(m: AppModel) = m.outDir?.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifBlank { null }
 
 @Composable
-private fun Chip(text: String) {
+internal fun Chip(text: String) {
     val p = LocalPalette.current
     Text(text, color = p.muted, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).border(1.dp, p.line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
 }
@@ -398,13 +400,13 @@ private fun TargetBox(i: Item, m: AppModel) {
 }
 
 @Composable
-private fun Card(content: @Composable ColumnScope.() -> Unit) {
+internal fun Card(content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     Column(Modifier.fillMaxWidth().clip(R6).background(p.card).border(1.dp, p.line, R6).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
 }
 
 @Composable
-private fun ColumnScope.EmptyNote(text: String) {
+internal fun ColumnScope.EmptyNote(text: String) {
     val p = LocalPalette.current
     Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).dashed(p.ctlLine).padding(24.dp), contentAlignment = Alignment.Center) {
         Text(text, color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)

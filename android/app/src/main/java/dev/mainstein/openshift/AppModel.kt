@@ -51,6 +51,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     var theme by mutableStateOf(prefs.getString("theme", "system")!!)
         private set
     var page by mutableStateOf("convert")
+    val editor = EditorModel(app)
     val mergeList = mutableStateListOf<MergeFile>()
     val history = mutableStateListOf<HistoryEntry>().apply { addAll(loadHistory()) }
     private var seq = 0L
@@ -86,7 +87,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Files picked on the PDF tools page go to the merge list; everything else to the conversion list. */
-    fun pick(uris: List<Uri>) = if (page == "pdf") addToMerge(uris) else add(uris)
+    fun pick(uris: List<Uri>) {
+        when (page) {
+            "pdf" -> addToMerge(uris)
+            "edit" -> uris.firstOrNull()?.let { openPdf(it) }
+            else -> add(uris)
+        }
+    }
+
+    fun openPdf(uri: Uri) {
+        page = "edit"
+        val (name, _) = describe(uri)
+        viewModelScope.launch { editor.open(uri, name) }
+    }
+
+    fun saveEdited(onDone: (Uri) -> Unit) {
+        val dir = outDir ?: return
+        busy = true
+        viewModelScope.launch {
+            try {
+                val uri = editor.save(dir, Strings.get().edSuffix)
+                notice = Strings.get().edSaved
+                onDone(uri)
+            } catch (e: Throwable) {
+                notice = e.message ?: e.javaClass.simpleName
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    override fun onCleared() {
+        editor.close()
+    }
 
     fun addToMerge(uris: List<Uri>) {
         var skipped = 0

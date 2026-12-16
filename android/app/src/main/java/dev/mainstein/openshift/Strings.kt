@@ -26,7 +26,7 @@ open class Strings {
     open val offline = "Offline"
     open val merged = "PDF created"
     open val theme = "Theme"
-    open val nav = mapOf("convert" to "Convert", "pdf" to "PDF tools", "history" to "History", "settings" to "Settings")
+    open val nav = mapOf("convert" to "Convert", "edit" to "Edit PDF", "pdf" to "PDF tools", "history" to "History", "settings" to "Settings")
     open val add = "Add files"
     open val mergeTitle = "Combine into one PDF"
     open val mergeSub = "Add PDFs and images, put them in order and save them as a single PDF."
@@ -46,6 +46,35 @@ open class Strings {
     open val aboutText = "Converts on this phone. No account, no upload, no internet permission."
     open val version = "Version"
     open fun files(n: Int) = if (n == 1) "1 file" else "$n files"
+    open val edOpen = "Open PDF"
+    open val edSave = "Save copy"
+    open val edLoading = "Opening…"
+    open val edEmptyTitle = "Write on a PDF, sign it or fill in its form"
+    open val edEmptySub = "Add text, highlights, drawings and your signature. The original stays as it is; a copy is saved."
+    open val edTools = mapOf("select" to "Select", "text" to "Text", "highlight" to "Highlight", "ink" to "Draw", "sign" to "Sign")
+    open val edHints = mapOf(
+        "select" to "Tap to select, drag to move.",
+        "text" to "Tap where the text should start.",
+        "highlight" to "Drag over what you want to highlight.",
+        "ink" to "Draw with your finger or pen.",
+        "sign" to "Pick a signature, then tap where it goes.",
+    )
+    open val edText = "Text"
+    open val edSize = "Size"
+    open val edUndo = "Undo"
+    open val edDelete = "Delete"
+    open val edEdit = "Edit"
+    open val edNewSig = "New signature"
+    open val edDraw = "Draw"
+    open val edType = "Type"
+    open val edTypeHint = "Type your name"
+    open val edUseSig = "Use signature"
+    open val edSigHint = "Saved only on this phone."
+    open val edSaved = "PDF saved"
+    open val edSuffix = "signed"
+    open val ok = "OK"
+    open val bigger = "Bigger"
+    open val smaller = "Smaller"
     open fun pct(n: Int) = "$n%"
     open fun progress(done: Int, total: Int) = "$done / $total done"
     open fun finished(ok: Int, bad: Int) = if (bad > 0) "$ok converted, $bad failed" else "$ok converted"
@@ -78,7 +107,7 @@ open class Strings {
         override val offline = "Çevrimdışı"
         override val merged = "PDF oluşturuldu"
         override val theme = "Tema"
-        override val nav = mapOf("convert" to "Dönüştür", "pdf" to "PDF araçları", "history" to "Geçmiş", "settings" to "Ayarlar")
+        override val nav = mapOf("convert" to "Dönüştür", "edit" to "PDF düzenle", "pdf" to "PDF araçları", "history" to "Geçmiş", "settings" to "Ayarlar")
         override val add = "Dosya ekle"
         override val mergeTitle = "Tek PDF'te birleştir"
         override val mergeSub = "PDF ve görselleri ekleyin, sıralayın ve tek bir PDF olarak kaydedin."
@@ -98,6 +127,35 @@ open class Strings {
         override val aboutText = "Dosyalar bu telefonda dönüştürülür. Hesap yok, yükleme yok, internet izni yok."
         override val version = "Sürüm"
         override fun files(n: Int) = "$n dosya"
+        override val edOpen = "PDF aç"
+        override val edSave = "Kopyayı kaydet"
+        override val edLoading = "Açılıyor…"
+        override val edEmptyTitle = "PDF'e yazın, imzalayın veya formunu doldurun"
+        override val edEmptySub = "Metin, vurgu, çizim ve imzanızı ekleyin. Asıl dosya değişmez, bir kopyası kaydedilir."
+        override val edTools = mapOf("select" to "Seç", "text" to "Metin", "highlight" to "Vurgula", "ink" to "Çiz", "sign" to "İmza")
+        override val edHints = mapOf(
+            "select" to "Seçmek için dokunun, taşımak için sürükleyin.",
+            "text" to "Metnin başlayacağı yere dokunun.",
+            "highlight" to "Vurgulamak istediğiniz yerin üzerinden sürükleyin.",
+            "ink" to "Parmağınız veya kalemle çizin.",
+            "sign" to "Bir imza seçin, sonra konacağı yere dokunun.",
+        )
+        override val edText = "Metin"
+        override val edSize = "Boyut"
+        override val edUndo = "Geri al"
+        override val edDelete = "Sil"
+        override val edEdit = "Düzenle"
+        override val edNewSig = "Yeni imza"
+        override val edDraw = "Çiz"
+        override val edType = "Yaz"
+        override val edTypeHint = "Adınızı yazın"
+        override val edUseSig = "İmzayı kullan"
+        override val edSigHint = "Yalnızca bu telefonda saklanır."
+        override val edSaved = "PDF kaydedildi"
+        override val edSuffix = "imzalı"
+        override val ok = "Tamam"
+        override val bigger = "Büyüt"
+        override val smaller = "Küçült"
         override fun pct(n: Int) = "%$n"
         override fun progress(done: Int, total: Int) = "$done / $total tamamlandı"
         override fun finished(ok: Int, bad: Int) = if (bad > 0) "$ok dönüştürüldü, $bad başarısız" else "$ok dönüştürüldü"

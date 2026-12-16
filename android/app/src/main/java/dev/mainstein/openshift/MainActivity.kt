@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) model.pick(uris)
     }
+    private val pickPdf = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.openPdf(uri)
+    }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.chooseOutDir(uri)
     }
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
             share = { item -> share(item.outputs, item.target) },
             openUri = { view(it, "pdf") },
             openEntry = { e -> view(e.uri, e.to) },
+            pickPdf = { pickPdf.launch(arrayOf("application/pdf")) },
             shareEntry = { e -> share(listOf(e.uri), e.to) },
             version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty(),
         )
