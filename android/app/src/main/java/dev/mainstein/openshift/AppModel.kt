@@ -64,7 +64,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("outDir", uri.toString()).apply()
     }
 
-    fun setTheme(value: String) {
+    fun chooseTheme(value: String) {
         theme = value
         prefs.edit().putString("theme", value).apply()
     }

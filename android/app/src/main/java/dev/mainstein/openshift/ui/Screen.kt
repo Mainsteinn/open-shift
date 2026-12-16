@@ -489,7 +489,7 @@ private fun ColumnScope.SettingsPage(m: AppModel, a: Actions) {
             Text(t.appearance, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             listOf("system", "light", "dark").forEach { v ->
                 Row(
-                    Modifier.fillMaxWidth().clip(R4).clickable(role = Role.RadioButton) { m.setTheme(v) }.padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().clip(R4).clickable(role = Role.RadioButton) { m.chooseTheme(v) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val on = m.theme == v
