@@ -3,7 +3,7 @@ name: Windows
 on:
   push:
     branches: [main]
-    paths: ["desktop/**", "engine/**", "scripts/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "engine/**", "scripts/**", "docs/release-notes.md", ".github/workflows/desktop.yml"]
   pull_request:
     paths: ["desktop/**", "engine/**", "scripts/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
