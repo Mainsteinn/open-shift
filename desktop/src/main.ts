@@ -48,7 +48,7 @@ function applyTheme() {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
 
-const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c6cff"/><stop offset="1" stop-color="#20c9a5"/></linearGradient></defs><rect class="lbg" x="1" y="1" width="62" height="62" rx="18" stroke-width="2"/><rect class="l1" x="12" y="14" width="26" height="32" rx="5"/><rect class="l2" x="19" y="18" width="26" height="32" rx="5"/><rect x="26" y="22" width="26" height="32" rx="5" fill="url(#lg)"/><path d="M32 38h14m-5-5 5 5-5 5" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1f3a5f"/><path d="M32 13.5a18.5 18.5 0 1 0 18.5 18.5" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M23.5 27.5h16m-4.5-4.5 4.5 4.5-4.5 4.5M40.5 37.5h-16m4.5-4.5-4.5 4.5 4.5 4.5" stroke="#6fa3ec" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /** Kind colours (top, bottom of the gradient) and a small symbol drawn on the page. */
 const KIND: Record<string, [string, string, string]> = {

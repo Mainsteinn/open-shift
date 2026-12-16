@@ -23,20 +23,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val auroraBrush = Brush.linearGradient(listOf(Color(0xFF7C6CFF), Color(0xFF20C9A5)), Offset(26f, 22f), Offset(52f, 54f))
 
-/** The layered-pages logo, drawn on a 64×64 grid. Colours follow the theme. */
+/** The ring-and-arrows logo, drawn on a 64×64 grid. */
 @Composable
-fun Logo(size: Dp, p: Palette) {
+fun Logo(size: Dp, @Suppress("UNUSED_PARAMETER") p: Palette) {
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 64f, this.size.height / 64f, Offset.Zero) {
-            drawRoundRect(p.logoBg, Offset(1f, 1f), Size(62f, 62f), CornerRadius(18f))
-            drawRoundRect(p.logoLine, Offset(1f, 1f), Size(62f, 62f), CornerRadius(18f), style = Stroke(2f))
-            drawRoundRect(p.logoL1, Offset(12f, 14f), Size(26f, 32f), CornerRadius(5f))
-            drawRoundRect(p.logoL2, Offset(19f, 18f), Size(26f, 32f), CornerRadius(5f))
-            drawRoundRect(auroraBrush, Offset(26f, 22f), Size(26f, 32f), CornerRadius(5f))
-            val arrow = Path().apply { moveTo(32f, 38f); lineTo(46f, 38f); moveTo(41f, 33f); lineTo(46f, 38f); lineTo(41f, 43f) }
-            drawPath(arrow, Color.White, style = Stroke(3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawRoundRect(Color(0xFF1F3A5F), Offset.Zero, Size(64f, 64f), CornerRadius(14f))
+            // three quarters of a ring, open at the top right
+            drawArc(Color.White, 0f, 270f, false, Offset(13.5f, 13.5f), Size(37f, 37f), style = Stroke(5f, cap = StrokeCap.Round))
+            val arrows = Path().apply {
+                moveTo(23.5f, 27.5f); lineTo(39.5f, 27.5f); moveTo(35f, 23f); lineTo(39.5f, 27.5f); lineTo(35f, 32f)
+                moveTo(40.5f, 37.5f); lineTo(24.5f, 37.5f); moveTo(29f, 33f); lineTo(24.5f, 37.5f); lineTo(29f, 42f)
+            }
+            drawPath(arrows, Color(0xFF6FA3EC), style = Stroke(4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 }
