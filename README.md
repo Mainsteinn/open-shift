@@ -31,6 +31,10 @@
   </picture>
 </p>
 
+<p align="center">
+  <img src="docs/android.webp" width="820" alt="Open Shift on Android: convert, PDF tools and settings in light and true-black dark">
+</p>
+
 ## Features
 
 | | |
