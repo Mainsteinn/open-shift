@@ -1,6 +1,6 @@
 [package]
 name = "open-shift"
-version = "1.0.3"
+version = "1.0.4"
 description = "Offline file converter"
 authors = ["Mainstein"]
 license = "MIT"
