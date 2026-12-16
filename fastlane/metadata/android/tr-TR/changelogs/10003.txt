@@ -1,0 +1,1 @@
+PDF'in kendi nesneleri düzenlenebilir: metin satırı, görsel ya da çizimi seçip sil, taşı veya yeniden yaz.

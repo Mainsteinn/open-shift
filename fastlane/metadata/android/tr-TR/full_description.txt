@@ -1,0 +1,14 @@
+Open Shift dosyaları tamamen çevrimdışı dönüştürür. Bir belge, PDF, tablo, görsel, ses ya da video seç, istediğin biçimi belirle. Hiçbir şey yüklenmez: uygulamanın ağ izni yoktur.
+
+<b>Biçimler</b>
+<ul>
+<li>Belgeler: DOCX, ODT, Markdown, HTML, TXT → PDF, DOCX, HTML, Markdown, TXT</li>
+<li>PDF → görsel, metin ya da DOCX; PDF birleştirme</li>
+<li>Tablolar: XLSX, ODS, CSV, JSON → XLSX, CSV, JSON, HTML, PDF</li>
+<li>Görseller (HEIC ve AVIF dahil) → JPG, PNG, WebP, PDF</li>
+<li>Video → MP4 ya da M4A, ses → M4A ya da WAV, altyazı SRT ve VTT</li>
+<li>Arşivler: ZIP, 7Z, TAR → ZIP, 7Z, TGZ</li>
+</ul>
+
+<b>PDF düzenleyici</b>
+Metin, vurgu, çizim ve imza ekle, formları doldur, PDF'in kendi metin ve görsellerini düzenle ya da sil. Asıl dosya değişmez; düzenlenmiş bir kopya kaydedilir.

@@ -1,0 +1,14 @@
+Open Shift converts files completely offline. Pick a document, PDF, spreadsheet, image, audio or video file and choose the format you need. Nothing is uploaded: the app has no network permission at all.
+
+<b>Formats</b>
+<ul>
+<li>Documents: DOCX, ODT, Markdown, HTML, TXT to PDF, DOCX, HTML, Markdown, TXT</li>
+<li>PDF to images, text or DOCX; merge PDFs</li>
+<li>Spreadsheets: XLSX, ODS, CSV, JSON to XLSX, CSV, JSON, HTML, PDF</li>
+<li>Images (including HEIC and AVIF) to JPG, PNG, WebP, PDF</li>
+<li>Video to MP4 or M4A, audio to M4A or WAV, subtitles SRT and VTT</li>
+<li>Archives: ZIP, 7Z, TAR to ZIP, 7Z, TGZ</li>
+</ul>
+
+<b>PDF editor</b>
+Add text, highlights, drawings and signatures, fill forms, and edit or remove the PDF's own text and images. The original file is never changed; an edited copy is saved.

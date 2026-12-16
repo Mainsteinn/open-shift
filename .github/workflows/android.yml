@@ -30,7 +30,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@9de80aa3c95575db3e2f0b073e31fbed0151b9b6 # v6.5.0
       - name: Read version
         id: ver
-        run: echo "name=$(jq -r .version ../desktop/src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          V=$(jq -r .version ../desktop/src-tauri/tauri.conf.json)
+          G=app/build.gradle.kts
+          NAME=$(sed -nE 's/^ *versionName = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' $G)
+          CODE=$(sed -nE 's/^ *versionCode = ([0-9]+)$/\1/p' $G)
+          IFS=. read -r A B C <<< "$V"
+          if [ "$NAME" != "$V" ] || [ "$CODE" != "$((A * 10000 + B * 100 + C))" ]; then
+            echo "::error::android/$G must say versionName \"$V\" and versionCode $((A * 10000 + B * 100 + C)), as in tauri.conf.json (now $NAME / $CODE)"; exit 1
+          fi
+          echo "name=$V" >> "$GITHUB_OUTPUT"
       - name: Restore signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -45,7 +54,6 @@ jobs:
           OS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           OS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           OS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          OS_VERSION_CODE: ${{ github.run_number }}
           OS_VERSION_NAME: ${{ steps.ver.outputs.name }}
         run: |
           chmod +x gradlew
