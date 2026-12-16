@@ -121,6 +121,78 @@ class ConvertTest {
         }
     }
 
+    /** Where each letter of the page's text starts, in order. */
+    private fun glyphs(doc: com.tom_roush.pdfbox.pdmodel.PDDocument): List<Pair<String, Float>> {
+        val out = mutableListOf<Pair<String, Float>>()
+        val stripper = object : com.tom_roush.pdfbox.text.PDFTextStripper() {
+            override fun processTextPosition(text: com.tom_roush.pdfbox.text.TextPosition) {
+                out += text.unicode to text.xDirAdj
+            }
+        }
+        stripper.getText(doc)
+        return out
+    }
+
+    @Test fun pdfObjects() {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val src = tmp.newFile("objects.pdf")
+        com.tom_roush.pdfbox.pdmodel.PDDocument().use { doc ->
+            val page = com.tom_roush.pdfbox.pdmodel.PDPage()
+            doc.addPage(page)
+            val bmp = android.graphics.Bitmap.createBitmap(20, 20, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.BLUE) }
+            val img = com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc, bmp)
+            com.tom_roush.pdfbox.pdmodel.PDPageContentStream(doc, page).use { cs ->
+                cs.beginText()
+                cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA_BOLD, 14f)
+                cs.newLineAtOffset(72f, 700f)
+                cs.showText("Left")
+                // far along the same line: its place depends on how wide "Left" was
+                cs.showTextWithPositioning(arrayOf<Any>(-15000f))
+                cs.showText("Right")
+                cs.newLineAtOffset(0f, -30f)
+                cs.setFont(com.tom_roush.pdfbox.pdmodel.font.PDType1Font.TIMES_ROMAN, 12f)
+                cs.showText("Keep this line")
+                cs.endText()
+                cs.addRect(100f, 400f, 100f, 50f)
+                cs.fill()
+                cs.drawImage(img, 300f, 300f, 100f, 100f)
+            }
+            doc.save(src)
+        }
+        val info = dev.mainstein.openshift.convert.PdfEdit.info(src)
+        val texts = info.objects.filter { it.kind == "text" }
+        assertEquals(listOf("Left", "Right", "Keep this line"), texts.map { it.text })
+        assertTrue(texts[0].bold)
+        assertTrue(texts[2].serif)
+        assertEquals(14f, texts[0].size, 0.1f)
+        val image = info.objects.single { it.kind == "image" }
+        assertEquals(300f / 612f, image.x, 0.01f)
+        val drawing = info.objects.single { it.kind == "drawing" }
+        assertEquals(1f - 450f / 792f, drawing.y, 0.01f)
+        val before = com.tom_roush.pdfbox.pdmodel.PDDocument.load(src).use { glyphs(it) }
+
+        val out = tmp.newFile("objects-edited.pdf")
+        val edits = listOf(
+            dev.mainstein.openshift.convert.ObjectEdit(0, texts[0].id),
+            dev.mainstein.openshift.convert.ObjectEdit(0, drawing.id),
+            dev.mainstein.openshift.convert.ObjectEdit(0, image.id, floatArrayOf(0.1f, 0.7f, image.w / 2, image.h / 2)),
+        )
+        dev.mainstein.openshift.convert.PdfEdit.save(src, emptyList(), emptyMap(), out, edits)
+        val again = dev.mainstein.openshift.convert.PdfEdit.info(out)
+        assertEquals(listOf("Right", "Keep this line"), again.objects.filter { it.kind == "text" }.map { it.text })
+        assertTrue(again.objects.none { it.kind == "drawing" })
+        val moved = again.objects.single { it.kind == "image" }
+        assertEquals(0.1f, moved.x, 0.005f)
+        assertEquals(0.7f, moved.y, 0.005f)
+        assertEquals(image.w / 2, moved.w, 0.005f)
+        com.tom_roush.pdfbox.pdmodel.PDDocument.load(out).use { doc ->
+            val after = glyphs(doc)
+            assertEquals(before.first { it.first == "R" }.second, after.first { it.first == "R" }.second, 0.5f)
+            assertEquals(before.first { it.first == "K" }.second, after.first { it.first == "K" }.second, 0.5f)
+            assertTrue(after.toString(), after.none { it.first == "L" })
+        }
+    }
+
     @Test fun archives() {
         val zip = tmp.newFile("a.zip")
         ZipOutputStream(zip.outputStream()).use { z ->

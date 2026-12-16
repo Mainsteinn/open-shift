@@ -507,24 +507,35 @@ pub fn pdf_open(input: &str) -> Result<String, String> {
     out.first().map(|p| p.to_string_lossy().into_owned()).ok_or_else(|| "no pages".to_string())
 }
 
-/// A font with Turkish and other accented letters for text written onto PDFs.
-fn text_font() -> Option<String> {
+/// Fonts with Turkish and other accented letters for text written onto PDFs: sans, serif and their bold faces.
+fn text_fonts() -> serde_json::Map<String, serde_json::Value> {
     let dir = std::env::var("WINDIR").map(|w| PathBuf::from(w).join("Fonts")).unwrap_or_default();
-    ["segoeui.ttf", "arial.ttf", "calibri.ttf"]
-        .iter()
-        .map(|f| dir.join(f))
-        .chain([PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")])
-        .find(|p| p.exists())
-        .map(|p| p.to_string_lossy().into_owned())
+    let dejavu = PathBuf::from("/usr/share/fonts/truetype/dejavu");
+    let faces: [(&str, &[&str], &str); 4] = [
+        ("sans", &["segoeui.ttf", "arial.ttf", "calibri.ttf"], "DejaVuSans.ttf"),
+        ("sans-bold", &["segoeuib.ttf", "arialbd.ttf", "calibrib.ttf"], "DejaVuSans-Bold.ttf"),
+        ("serif", &["times.ttf", "georgia.ttf", "cambria.ttc"], "DejaVuSerif.ttf"),
+        ("serif-bold", &["timesbd.ttf", "georgiab.ttf", "cambriab.ttf"], "DejaVuSerif-Bold.ttf"),
+    ];
+    let mut out = serde_json::Map::new();
+    for (key, names, fallback) in faces {
+        let found = names.iter().map(|f| dir.join(f)).chain([dejavu.join(fallback)]).find(|p| p.exists());
+        if let Some(p) = found {
+            out.insert(key.into(), serde_json::Value::String(p.to_string_lossy().into_owned()));
+        }
+    }
+    out
 }
 
 /// Writes the editor's text, highlights, drawings, signatures and form values into a copy of the PDF.
 pub fn pdf_save(input: &str, mut opts: serde_json::Value, output: &Path) -> Result<String, String> {
     let work = work_dir()?;
     let tmp = work.join("edited.pdf");
-    if let Some(font) = text_font() {
-        opts["font"] = serde_json::Value::String(font);
+    let fonts = text_fonts();
+    if let Some(sans) = fonts.get("sans") {
+        opts["font"] = sans.clone();
     }
+    opts["fonts"] = serde_json::Value::Object(fonts);
     let res = engine_call(serde_json::json!({
         "id": "edit", "op": "pdf-annotate", "input": input, "output": tmp, "opts": opts,
     }))
@@ -616,18 +627,23 @@ mod tests {
         let note = out.join("note.pdf").to_string_lossy().into_owned();
         let pages: serde_json::Value = serde_json::from_str(&pdf_open(&note).unwrap()).unwrap();
         assert!(pages.as_array().is_some_and(|p| !p.is_empty()));
+        // the note's own first line of text, to be removed
+        let first = pages[0]["objects"].as_array().and_then(|o| o.iter().find(|o| o["kind"] == "text")).cloned();
+        let first = first.expect("no text objects found");
+        let old = first["text"].as_str().unwrap().to_string();
         let dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
         let edits = serde_json::json!({ "items": [
             { "page": 0, "type": "text", "box": [0.1, 0.1, 0, 0], "text": "İmza: Çağrı Şeker", "size": 14, "color": "#005fb8" },
             { "page": 0, "type": "highlight", "box": [0.1, 0.2, 0.3, 0.05], "color": "#ffeb3b" },
             { "page": 0, "type": "ink", "points": [[0.1, 0.5], [0.2, 0.55], [0.3, 0.5]], "width": 2, "color": "#c42b1c" },
             { "page": 0, "type": "image", "box": [0.5, 0.8, 0.3, 0.1], "image": dot }
-        ]});
+        ], "objects": [{ "page": 0, "id": first["id"] }]});
         let signed = pdf_save(&note, edits, &out.join("signed.pdf"));
         assert!(signed.is_ok(), "{signed:?}");
         let text = run_job(&Job { id: "t".into(), input: signed.unwrap(), target: "txt".into() }, Some(&out), &|_| {}).unwrap();
         let text = std::fs::read_to_string(&text[0]).unwrap();
         assert!(text.contains("Çağrı Şeker"), "{text}");
+        assert!(!text.contains(&old), "{old:?} is still in {text}");
         shutdown();
     }
 

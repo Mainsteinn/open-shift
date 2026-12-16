@@ -42,7 +42,7 @@
 | **Everything offline** | All engines ship inside the app. No account, no upload, no internet needed. |
 | **Fast** | Several files convert in parallel; engines stay warm between jobs; changing only a video container (MKV → MP4) copies the streams instead of re-encoding. |
 | **Drag and drop** | Drop files or whole folders. Each file gets its own target, or set one for all. |
-| **Edit and sign PDFs** | Write text, highlight, draw, place a drawn or typed signature and fill in form fields. The original stays untouched; you save a copy. |
+| **Edit and sign PDFs** | Delete, move or rewrite the PDF's own text, images and drawings. Write text, highlight, draw, place a drawn or typed signature and fill in form fields. The original stays untouched; you save a copy. |
 | **PDF tools and history** | Combine PDFs and images in any order; reopen anything you converted from the history page. |
 | **Remembers your choices** | The last target per format (DOCX → PDF, HEIC → JPG…) is picked automatically next time. |
 | **Combine into one PDF** | Merge PDFs and images into a single PDF in the order shown. |

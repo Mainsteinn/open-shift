@@ -29,11 +29,25 @@ export interface PdfField {
   xref: number;
   options?: string[];
 }
+/** Something already on a page: a line of text, an image or a vector drawing. */
+export interface PdfObject {
+  id: string;
+  kind: "text" | "image" | "drawing";
+  box: [number, number, number, number];
+  bg: string;
+  text?: string;
+  size?: number;
+  color?: string;
+  bold?: boolean;
+  font?: "sans" | "serif";
+  baseline?: number;
+}
 export interface PdfPage {
   image: string;
   w: number;
   h: number;
   fields: PdfField[];
+  objects: PdfObject[];
 }
 interface Job {
   id: string;
@@ -101,7 +115,13 @@ function samplePage(n: number): PdfPage {
     { name: "city", type: "combobox", value: "", box: [0.56, 0.815, 0.33, 0.03], xref: 2, options: ["Ankara", "İstanbul", "İzmir"] },
     { name: "accept", type: "checkbox", value: false, box: [0.11, 0.868, 0.025, 0.018], xref: 3 },
   ];
-  return { image: c.toDataURL("image/jpeg", 0.85), w: 595, h: 842, fields };
+  const objects: PdfObject[] = [
+    { id: "t0", kind: "text", box: [0.11, 0.092, 0.42, 0.034], bg: "#ffffff", text: n ? "Terms and conditions" : "Service agreement", size: 26, color: "#1b1b1b", bold: true, font: "sans", baseline: 0.12 },
+    ...Array.from({ length: 22 }, (_, i): PdfObject => ({
+      id: `d${i}`, kind: "drawing", box: [0.11, (260 + i * 42 + (i > 6 ? 120 : 0)) / 1414, (780 - ((i * 53) % 240)) / 1000, 12 / 1414], bg: "#ffffff",
+    })),
+  ];
+  return { image: c.toDataURL("image/jpeg", 0.85), w: 595, h: 842, fields, objects };
 }
 
 /** Browser preview without the desktop shell (used for screenshots). */

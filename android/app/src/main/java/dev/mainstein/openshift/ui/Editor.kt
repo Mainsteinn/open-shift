@@ -116,14 +116,15 @@ internal fun ColumnScope.EditPage(m: AppModel, a: Actions) {
         }
         return
     }
-    Toolbar(e, onNewSig = { pad = true }, onEditText = { textFor = it })
+    val editObject: (String) -> Unit = { key -> e.textFor(key)?.let { e.replacing = key; textFor = it } }
+    Toolbar(e, onNewSig = { pad = true }, onEditText = { textFor = it }, onEditObject = { editObject(it) })
     Text(t.edHints[e.tool] ?: "", color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     val renderer = e.renderer
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).clip(R6).background(p.base).border(1.dp, p.line, R6)) {
         val widthPx = with(LocalDensity.current) { (maxWidth - 16.dp).roundToPx() }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(info.sizes.indices.toList()) { n ->
-                PageView(e, n, info.sizes[n], widthPx, renderer, onText = { textFor = it }, onNeedSignature = { pad = true })
+                PageView(e, n, info.sizes[n], widthPx, renderer, onText = { textFor = it }, onEditObject = { editObject(it) }, onNeedSignature = { pad = true })
             }
         }
     }
@@ -138,12 +139,17 @@ internal fun ColumnScope.EditPage(m: AppModel, a: Actions) {
             if (existing != null) {
                 if (text.isBlank()) { e.selected = mark.id; e.removeSelected() }
                 else if (text != existing.text) { e.snapshot(); existing.text = text; e.rev++ }
+            } else if (e.replacing.isNotEmpty()) {
+                // rewriting a line of the PDF: only when the text really changed
+                if (text != e.objectOf(e.replacing)?.text) { mark.text = text; e.replace(e.replacing, mark) }
+                if (text.isBlank()) e.marks.removeAll { it.id == mark.id }
             } else if (text.isNotBlank()) {
                 mark.text = text
                 e.add(mark)
             }
+            e.replacing = ""
             textFor = null
-        }, onCancel = { textFor = null })
+        }, onCancel = { e.replacing = ""; textFor = null })
     }
     if (pad) SignaturePad(onDone = { bmp ->
         if (bmp != null) { e.addSignature(bmp); e.tool = "sign" }
@@ -152,10 +158,11 @@ internal fun ColumnScope.EditPage(m: AppModel, a: Actions) {
 }
 
 @Composable
-private fun Toolbar(e: EditorModel, onNewSig: () -> Unit, onEditText: (Mark) -> Unit) {
+private fun Toolbar(e: EditorModel, onNewSig: () -> Unit, onEditText: (Mark) -> Unit, onEditObject: (String) -> Unit) {
     val p = LocalPalette.current
     val t = Strings.get()
     val sel = e.marks.firstOrNull { it.id == e.selected }
+    val obj = e.objectOf(e.selObj)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.clip(R4).border(1.dp, p.ctlLine, R4)) {
             listOf("select", "text", "highlight", "ink", "sign").forEach { k ->
@@ -165,6 +172,7 @@ private fun Toolbar(e: EditorModel, onNewSig: () -> Unit, onEditText: (Mark) -> 
                         .clickable(role = Role.Tab) {
                             e.tool = k
                             e.selected = 0
+                            e.selObj = ""
                             if (k == "sign") {
                                 if (e.signatures.isEmpty()) onNewSig() else if (e.signature == null) e.signature = e.signatures.last()
                             }
@@ -206,7 +214,8 @@ private fun Toolbar(e: EditorModel, onNewSig: () -> Unit, onEditText: (Mark) -> 
             IconBtn("down", t.smaller) { e.snapshot(); resize(sel, 0.85f); e.rev++ }
             IconBtn("up", t.bigger) { e.snapshot(); resize(sel, 1.18f); e.rev++ }
         }
-        if (sel != null) IconBtn("trash", t.edDelete) { e.removeSelected() }
+        if (obj?.kind == "text") Std(t.edEdit) { onEditObject(e.selObj) }
+        if (sel != null || obj != null) IconBtn("trash", t.edDelete) { e.removeSelected() }
         IconBtn("undo", t.edUndo, enabled = e.canUndo) { e.undo() }
     }
 }
@@ -246,6 +255,7 @@ private fun PageView(
     widthPx: Int,
     renderer: dev.mainstein.openshift.convert.PageRenderer?,
     onText: (Mark) -> Unit,
+    onEditObject: (String) -> Unit,
     onNeedSignature: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -269,6 +279,37 @@ private fun PageView(
                     val (sx, sy) = frac(down.position)
                     val tool = e.tool
                     val target = hit(e, n, sx, sy, size)
+                    val objKey = if (tool == "select" && target == null) e.objectAt(n, sx, sy, 6f / w) else ""
+                    if (objKey.isNotEmpty()) {
+                        val obj = e.objectOf(objKey)!!
+                        val again = e.selObj == objKey
+                        e.selected = 0
+                        e.selObj = objKey
+                        var mark: Mark? = null
+                        var orig: FloatArray? = null
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            val c = ev.changes.firstOrNull() ?: break
+                            if (!c.pressed) break
+                            val (x, y) = frac(c.position)
+                            val dx = x - sx
+                            val dy = y - sy
+                            if (orig == null) {
+                                if (obj.kind == "drawing" || abs(dx) + abs(dy) < 0.01f) continue
+                                if (obj.kind == "text") mark = e.textFor(objKey)?.also { e.replace(objKey, it) } else e.snapshot()
+                                orig = mark?.let { floatArrayOf(it.x, it.y, 0f, 0f) } ?: e.removed[objKey]?.to ?: floatArrayOf(obj.x, obj.y, obj.w, obj.h)
+                            }
+                            c.consume()
+                            val o = orig!!
+                            mark?.let { it.x = o[0] + dx; it.y = o[1] + dy } ?: run {
+                                e.removed[objKey] = EditorModel.Moved(floatArrayOf(o[0] + dx, o[1] + dy, o[2], o[3]))
+                            }
+                            e.rev++
+                        }
+                        if (orig == null && again && obj.kind == "text") onEditObject(objKey)
+                        return@awaitEachGesture
+                    }
+                    e.selObj = ""
                     val drags = tool == "ink" || tool == "highlight" || (target != null && (tool == "select" || target.id == e.selected))
                     if (!drags) {
                         if (waitForUpOrCancellation() == null) return@awaitEachGesture
@@ -330,6 +371,27 @@ private fun PageView(
             if (e.rev < 0) return@Canvas
             val W = this.size.width
             val H = this.size.height
+            // the PDF's own objects: removed ones hidden with the colour around them, moved images redrawn
+            for (o in e.info?.objects.orEmpty()) {
+                if (o.page != n) continue
+                val key = "$n:${o.id}"
+                val r = e.removed[key]
+                if (r != null) {
+                    val pad = 2f * ptPx
+                    drawRect(background(image, o).c(), Offset(o.x * W - pad, o.y * H - pad), Size(o.w * W + 2 * pad, o.h * H + 2 * pad))
+                }
+                val to = r?.to
+                val bmp = image
+                if (to != null && bmp != null) {
+                    val src = android.graphics.Rect((o.x * bmp.width).toInt(), (o.y * bmp.height).toInt(), ((o.x + o.w) * bmp.width).toInt(), ((o.y + o.h) * bmp.height).toInt())
+                    drawContext.canvas.nativeCanvas.drawBitmap(bmp, src, android.graphics.RectF(to[0] * W, to[1] * H, (to[0] + to[2]) * W, (to[1] + to[3]) * H), Paint(Paint.FILTER_BITMAP_FLAG))
+                }
+                if (key == e.selObj && (r == null || to != null)) {
+                    val b = to ?: floatArrayOf(o.x, o.y, o.w, o.h)
+                    drawRect(p.accent.copy(alpha = 0.08f), Offset(b[0] * W - 3, b[1] * H - 3), Size(b[2] * W + 6, b[3] * H + 6))
+                    drawRect(p.accent, Offset(b[0] * W - 3, b[1] * H - 3), Size(b[2] * W + 6, b[3] * H + 6), style = Stroke(1.5f.dp.toPx()))
+                }
+            }
             for (m in marks) {
                 when (m.type) {
                     "highlight" -> drawRect(m.color.c().copy(alpha = 0.35f), Offset(m.x * W, m.y * H), Size(m.w * W, m.h * H))
@@ -346,6 +408,7 @@ private fun PageView(
                         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                             color = m.color
                             textSize = m.size * ptPx
+                            typeface = Typeface.create(if (m.serif) Typeface.SERIF else Typeface.SANS_SERIF, if (m.bold) Typeface.BOLD else Typeface.NORMAL)
                         }
                         m.text.split('\n').forEachIndexed { i, line ->
                             drawContext.canvas.nativeCanvas.drawText(line, m.x * W, m.y * H + m.size * ptPx * (0.95f + i * 1.25f), paint)
@@ -369,6 +432,14 @@ private fun PageView(
             key(f.name, f.x, f.y) { FieldView(e, f, wDp, hDp, ptPx) }
         }
     }
+}
+
+/** The colour just outside an object's corners on the rendered page. */
+private fun background(bmp: Bitmap?, o: dev.mainstein.openshift.convert.PdfObject): Int {
+    if (bmp == null) return android.graphics.Color.WHITE
+    val px = listOf(o.x - 0.004f to o.y - 0.004f, o.x + o.w + 0.004f to o.y - 0.004f, o.x - 0.004f to o.y + o.h + 0.004f, o.x + o.w + 0.004f to o.y + o.h + 0.004f)
+        .map { (x, y) -> bmp.getPixel((x * bmp.width).toInt().coerceIn(0, bmp.width - 1), (y * bmp.height).toInt().coerceIn(0, bmp.height - 1)) }
+    return px.groupingBy { it }.eachCount().maxBy { it.value }.key
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawIntoCanvasCompat(bmp: Bitmap, x: Float, y: Float, w: Float, h: Float) {

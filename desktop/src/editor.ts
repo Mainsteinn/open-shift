@@ -1,8 +1,9 @@
 /**
- * PDF editor: write text, highlight, draw and sign on top of a PDF, and fill its form fields.
+ * PDF editor: write text, highlight, draw and sign on top of a PDF, fill its form fields, and
+ * remove, move or rewrite what the PDF already holds (lines of text, images, drawings).
  * Everything is kept as fractions of the visible page and written into a copy of the file on save.
  */
-import { backend, type PdfPage } from "./backend";
+import { backend, type PdfObject, type PdfPage } from "./backend";
 import type { Strings } from "./i18n";
 
 type Tool = "select" | "text" | "highlight" | "ink" | "sign";
@@ -14,6 +15,8 @@ interface Mark {
   color: string;
   text?: string;
   size?: number;
+  bold?: boolean;
+  font?: "sans" | "serif";
   points?: [number, number][];
   width?: number;
   image?: string;
@@ -35,6 +38,10 @@ let color = COLORS[1];
 let size = 12;
 let marks: Mark[] = [];
 let fields = new Map<string, string | boolean>();
+/** Objects of the PDF that are removed ("page:id"), with a new box when an image is moved. */
+let removed: Record<string, { to?: [number, number, number, number] }> = {};
+let selObj = "";
+let lastDown = { t: 0, x: 0, y: 0 };
 let undo: string[] = [];
 let selected = 0;
 let editing = 0;
@@ -63,7 +70,7 @@ const SVG: Record<string, string> = {
 const icon = (n: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${SVG[n]}</svg>`;
 
 function snapshot() {
-  undo.push(JSON.stringify({ marks, fields: [...fields] }));
+  undo.push(JSON.stringify({ marks, fields: [...fields], removed }));
   if (undo.length > 100) undo.shift();
   dirty = true;
 }
@@ -74,7 +81,9 @@ function restore() {
   const v = JSON.parse(s);
   marks = v.marks;
   fields = new Map(v.fields);
+  removed = v.removed || {};
   selected = editing = 0;
+  selObj = "";
   renderAll();
 }
 
@@ -93,6 +102,8 @@ export async function openPdf(path: string) {
     const pages = await backend.pdfOpen(path);
     doc = { path, name: path.split(/[\\/]/).pop() || path, pages };
     marks = [];
+    removed = {};
+    selObj = "";
     fields = new Map();
     for (const [n, p] of pages.entries()) for (const f of p.fields) fields.set(`${n}:${f.xref}`, f.value);
     undo = [];
@@ -122,6 +133,7 @@ export function mountEditor(container: HTMLElement, strings: Strings, onNotice: 
   container.addEventListener("input", onInput);
   container.addEventListener("change", onInput);
   container.addEventListener("pointerdown", onDown);
+  container.addEventListener("pointermove", onHover);
   build();
 }
 
@@ -169,14 +181,16 @@ function renderBar() {
   if (!bar) return;
   const tools: Tool[] = ["select", "text", "highlight", "ink", "sign"];
   const sel = marks.find((m) => m.id === selected);
+  const obj = selObj ? objectOf(selObj) : undefined;
   bar.innerHTML = `<div class="seg tools">${tools
     .map((k) => `<button data-tool="${k}" class="${tool === k ? "on" : ""}" title="${t.edTools[k]}">${icon(k)}<span>${t.edTools[k]}</span></button>`)
     .join("")}</div>
     ${tool === "highlight" ? "" : `<div class="swatches">${COLORS.map((c) => `<button data-color="${c}" class="${c === color ? "on" : ""}" style="--c:${c}" aria-label="${c}"></button>`).join("")}</div>`}
-    ${tool === "text" || sel?.type === "text" ? `<label class="std sel">${t.edSize}<select data-ed="size">${[8, 10, 12, 14, 18, 24, 32].map((s) => `<option ${s === (sel?.size ?? size) ? "selected" : ""}>${s}</option>`).join("")}</select></label>` : ""}
+    ${tool === "text" || sel?.type === "text" ? `<label class="std sel">${t.edSize}<select data-ed="size">${[...new Set([8, 10, 12, 14, 18, 24, 32, sel?.size ?? size])].sort((a, b) => a - b).map((s) => `<option ${s === (sel?.size ?? size) ? "selected" : ""}>${s}</option>`).join("")}</select></label>` : ""}
     ${tool === "sign" ? signBar() : ""}
     <span class="grow"></span>
-    ${sel ? `<button class="icon" data-ed="delete" title="${t.remove}" aria-label="${t.remove}">${icon("trash")}</button>` : ""}
+    ${obj?.kind === "text" ? `<button class="std" data-ed="edittext">${icon("text")}${t.edEditText}</button>` : ""}
+    ${sel || obj ? `<button class="icon" data-ed="delete" title="${t.remove}" aria-label="${t.remove}">${icon("trash")}</button>` : ""}
     <button class="icon" data-ed="undo" title="${t.edUndo}" aria-label="${t.edUndo}" ${undo.length ? "" : "disabled"}>${icon("undo")}</button>
     <span class="hint muted">${t.edHints[tool]}</span>`;
 }
@@ -211,7 +225,7 @@ function renderPage(n: number) {
       if (m.type === "image")
         return `<div class="mark img ${m.id === selected ? "sel" : ""}" data-id="${m.id}" style="left:${pct(x)};top:${pct(y)};width:${pct(w)};height:${pct(h)}"><img src="${m.image}" alt="" draggable="false">${m.id === selected ? `<i class="grip" data-grip="${m.id}"></i>` : ""}</div>`;
       if (m.type === "text") {
-        const style = `left:${pct(x)};top:${pct(y)};color:${m.color};font-size:calc(var(--pt) * ${m.size});`;
+        const style = `left:${pct(x)};top:${pct(y)};color:${m.color};font-size:calc(var(--pt) * ${m.size});${m.bold ? "font-weight:700;" : ""}${m.font === "serif" ? "font-family:'Times New Roman',Georgia,serif;" : ""}`;
         return m.id === editing
           ? `<textarea class="mark txt editing" data-id="${m.id}" style="${style}" rows="${(m.text || "").split("\n").length}" spellcheck="false">${esc(m.text || "")}</textarea>`
           : `<div class="mark txt ${m.id === selected ? "sel" : ""}" data-id="${m.id}" style="${style}">${esc(m.text || "")}</div>`;
@@ -233,8 +247,27 @@ function renderPage(n: number) {
       return "";
     })
     .join("");
+  const box = (b: number[]) => `left:${pct(b[0])};top:${pct(b[1])};width:${pct(b[2])};height:${pct(b[3])}`;
+  let objs = "";
+  for (const o of page.objects || []) {
+    const key = `${n}:${o.id}`;
+    const r = removed[key];
+    if (r) {
+      // hide it in the preview with the colour around it; the saved file really drops it
+      const [x, y, w, h] = o.box;
+      const pad = 2 / page.w;
+      objs += `<div class="cover" style="${box([x - pad, y - pad, w + 2 * pad, h + 2 * pad])};background:${o.bg}"></div>`;
+    }
+    if (r?.to) {
+      const [ox, oy, ow, oh] = o.box;
+      const pos = (a: number, s: number) => (s >= 1 ? 0 : (a / (1 - s)) * 100);
+      objs += `<div class="obj moved ${key === selObj ? "sel" : ""}" data-obj="${key}" style="${box(r.to)};background-image:url(${page.image});background-size:${100 / ow}% ${100 / oh}%;background-position:${pos(ox, ow)}% ${pos(oy, oh)}%">${key === selObj ? `<i class="grip" data-ogrip="${key}"></i>` : ""}</div>`;
+    } else if (!r && key === selObj) {
+      objs += `<div class="obj sel" data-obj="${key}" style="${box(o.box)}">${o.kind === "image" ? `<i class="grip" data-ogrip="${key}"></i>` : ""}</div>`;
+    }
+  }
   ov.dataset.tool = tool;
-  ov.innerHTML = `<svg viewBox="0 0 1 1" preserveAspectRatio="none">${vec}</svg>${html}${inputs}`;
+  ov.innerHTML = `${objs}<svg viewBox="0 0 1 1" preserveAspectRatio="none">${vec}</svg>${html}${inputs}<div class="obj hov" hidden></div>`;
   const ta = ov.querySelector("textarea") as HTMLTextAreaElement | null;
   if (ta) {
     ta.focus();
@@ -251,7 +284,7 @@ function finishText() {
   renderBar();
 }
 
-function point(e: PointerEvent, ov: HTMLElement): [number, number] {
+function point(e: MouseEvent, ov: HTMLElement): [number, number] {
   const r = ov.getBoundingClientRect();
   return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))];
 }
@@ -267,18 +300,28 @@ function onDown(e: PointerEvent) {
   const hit = target.closest("[data-id]") as HTMLElement | null;
   const grip = target.closest("[data-grip]") as HTMLElement | null;
   if (editing) finishText();
+  // the page is redrawn on each press, so the browser's dblclick does not fire: count presses here
+  const now = Date.now();
+  const dbl = now - lastDown.t < 450 && Math.abs(e.clientX - lastDown.x) + Math.abs(e.clientY - lastDown.y) < 8;
+  lastDown = dbl ? { t: 0, x: 0, y: 0 } : { t: now, x: e.clientX, y: e.clientY };
+  if (dbl && tool === "select" && onDouble(hit, n, start, ov)) return e.preventDefault();
 
+  if (tool === "select" && !hit) {
+    const key = (target.closest("[data-obj]") as HTMLElement | null)?.dataset.obj || objectAt(n, start, ov);
+    selected = 0;
+    selObj = key;
+    renderPage(n);
+    renderBar();
+    if (key) dragObject(e, ov, n, key, start, !!target.closest("[data-ogrip]"));
+    return;
+  }
   if (tool === "select" || (hit && tool !== "ink" && tool !== "highlight")) {
     const m = hit ? marks.find((x) => x.id === +hit.dataset.id!) : undefined;
     selected = m?.id ?? 0;
+    selObj = "";
     renderPage(n);
     renderBar();
     if (!m) return;
-    if (m.type === "text" && e.detail === 2) {
-      editing = m.id;
-      renderPage(n);
-      return;
-    }
     e.preventDefault();
     const orig = JSON.parse(JSON.stringify(m)) as Mark;
     let moved = false;
@@ -345,6 +388,110 @@ function onDown(e: PointerEvent) {
   }
 }
 
+function objectOf(key: string): PdfObject | undefined {
+  const [n, id] = key.split(":");
+  return doc?.pages[+n]?.objects?.find((o) => o.id === id);
+}
+
+/** The PDF's own object under a point: text first, then the smallest image or drawing. */
+function objectAt(n: number, p: [number, number], ov: HTMLElement): string {
+  const page = doc!.pages[n];
+  const tol = 4 / Math.max(ov.clientWidth, 1);
+  const tolY = 4 / Math.max(ov.clientHeight, 1);
+  let best = "";
+  let score = Infinity;
+  for (const o of page.objects || []) {
+    const key = `${n}:${o.id}`;
+    const r = removed[key];
+    if (r && !r.to) continue;
+    const [x, y, w, h] = r?.to ?? o.box;
+    if (p[0] < x - tol || p[0] > x + w + tol || p[1] < y - tolY || p[1] > y + h + tolY) continue;
+    const s = (o.kind === "text" ? 0 : 1) + w * h;
+    if (s < score) [best, score] = [key, s];
+  }
+  return best;
+}
+
+/** Turns a line of the PDF into one of our text marks, so it can be rewritten or moved. */
+function objectToText(key: string): Mark | undefined {
+  const o = objectOf(key);
+  if (!o || o.kind !== "text") return;
+  const n = +key.split(":")[0];
+  const page = doc!.pages[n];
+  const size = o.size || 12;
+  const top = o.baseline !== undefined ? o.baseline - (size * 0.95) / page.h : o.box[1];
+  removed[key] = {};
+  const m: Mark = { id: ++seq, page: n, type: "text", box: [o.box[0], top, 0, 0], color: o.color || "#000000", size, text: o.text || "", bold: o.bold, font: o.font };
+  marks.push(m);
+  selObj = "";
+  selected = m.id;
+  return m;
+}
+
+function editObjectText(key: string) {
+  snapshot();
+  const m = objectToText(key);
+  if (!m) return;
+  editing = m.id;
+  renderPage(m.page);
+  renderBar();
+}
+
+/** Click, double-click or drag on one of the PDF's own objects. */
+function dragObject(e: PointerEvent, ov: HTMLElement, n: number, key: string, start: [number, number], grip: boolean) {
+  const o = objectOf(key)!;
+  if (o.kind === "drawing") return;
+  e.preventDefault();
+  let m: Mark | undefined;
+  let orig: [number, number, number, number] | undefined;
+  drag(ov, (p) => {
+    const dx = p[0] - start[0];
+    const dy = p[1] - start[1];
+    if (!orig) {
+      if (Math.abs(dx) + Math.abs(dy) < 0.004) return;
+      snapshot();
+      if (o.kind === "text") m = objectToText(key);
+      orig = [...(m ? m.box : removed[key]?.to ?? o.box)] as [number, number, number, number];
+    }
+    if (m) m.box = [orig[0] + dx, orig[1] + dy, 0, 0];
+    else if (grip) {
+      const w = Math.max(0.02, orig[2] + dx);
+      removed[key] = { to: [orig[0], orig[1], w, w * (orig[3] / orig[2])] };
+    } else removed[key] = { to: [orig[0] + dx, orig[1] + dy, orig[2], orig[3]] };
+    renderPage(n);
+  }, () => renderBar());
+}
+
+/** Double-click: rewrite a text, ours or the PDF's own. Returns false when there is none. */
+function onDouble(hit: HTMLElement | null, n: number, p: [number, number], ov: HTMLElement) {
+  const m = hit ? marks.find((x) => x.id === +hit.dataset.id!) : undefined;
+  if (m?.type === "text") {
+    selected = editing = m.id;
+    renderPage(m.page);
+    renderBar();
+    return true;
+  }
+  const key = hit ? "" : objectAt(n, p, ov);
+  if (objectOf(key)?.kind !== "text") return false;
+  editObjectText(key);
+  return true;
+}
+
+function onHover(e: PointerEvent) {
+  if (tool !== "select" || e.buttons || !doc) return;
+  const ov = (e.target as HTMLElement).closest(".ov") as HTMLElement | null;
+  root?.querySelectorAll<HTMLElement>(".obj.hov").forEach((h) => {
+    if (h.parentElement !== ov) h.hidden = true;
+  });
+  if (!ov || (e.target as HTMLElement).closest("[data-id], .fld")) return;
+  const n = +ov.dataset.p!;
+  const key = objectAt(n, point(e, ov), ov);
+  const h = ov.querySelector(".obj.hov") as HTMLElement;
+  const o = key && key !== selObj && !removed[key] ? objectOf(key) : undefined;
+  h.hidden = !o;
+  if (o) h.style.cssText = `left:${pct(o.box[0])};top:${pct(o.box[1])};width:${pct(o.box[2])};height:${pct(o.box[3])}`;
+}
+
 function drag(ov: HTMLElement, move: (p: [number, number]) => void, end?: () => void) {
   const mv = (ev: PointerEvent) => move(point(ev, ov));
   const up = () => {
@@ -388,6 +535,7 @@ async function onClick(e: MouseEvent) {
   if (d.tool) {
     tool = d.tool as Tool;
     selected = 0;
+    selObj = "";
     if (tool === "sign" && !signatures.length) openSignaturePad();
     if (tool === "sign" && !signature && signatures.length) signature = signatures[signatures.length - 1];
     return renderAll();
@@ -416,6 +564,8 @@ async function onClick(e: MouseEvent) {
       return restore();
     case "delete":
       return removeSelected();
+    case "edittext":
+      return editObjectText(selObj);
     case "newsig":
       return openSignaturePad();
     case "save":
@@ -424,6 +574,14 @@ async function onClick(e: MouseEvent) {
 }
 
 function removeSelected() {
+  if (selObj) {
+    snapshot();
+    removed[selObj] = {};
+    const n = +selObj.split(":")[0];
+    selObj = "";
+    renderPage(n);
+    return renderBar();
+  }
   if (!selected) return;
   snapshot();
   const m = marks.find((x) => x.id === selected);
@@ -439,7 +597,7 @@ window.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) {
     e.preventDefault();
     restore();
-  } else if ((e.key === "Delete" || e.key === "Backspace") && !typing && selected) {
+  } else if ((e.key === "Delete" || e.key === "Backspace") && !typing && (selected || selObj)) {
     e.preventDefault();
     removeSelected();
   } else if (e.key === "Escape" && editing) {
@@ -458,7 +616,8 @@ async function save() {
     return doc!.pages[n].fields.find((f) => f.xref === xref)?.value !== v;
   });
   const edits = {
-    items: marks.map(({ page, type, box, color, text, size, points, width, image }) => ({ page, type, box, color, text, size, points, width, image })),
+    items: marks.map(({ page, type, box, color, text, size, bold, font, points, width, image }) => ({ page, type, box, color, text, size, bold, font, points, width, image })),
+    objects: Object.entries(removed).map(([k, v]) => ({ page: +k.split(":")[0], id: k.split(":")[1], to: v.to })),
     fields: changed.map(([k, value]) => {
       const [page, xref] = k.split(":").map(Number);
       return { page, xref, value };

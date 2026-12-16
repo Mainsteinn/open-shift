@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.mainstein.openshift.convert.Converter
 import dev.mainstein.openshift.convert.Mark
+import dev.mainstein.openshift.convert.ObjectEdit
+import dev.mainstein.openshift.convert.PdfObject
 import dev.mainstein.openshift.convert.PageRenderer
 import dev.mainstein.openshift.convert.PdfEdit
 import dev.mainstein.openshift.convert.PdfInfo
@@ -40,7 +42,13 @@ class EditorModel(private val ctx: Context) {
     var dirty by mutableStateOf(false)
     val marks = mutableStateListOf<Mark>()
     val values = mutableStateMapOf<String, String>()
-    private val undo = ArrayDeque<Pair<List<Mark>, Map<String, String>>>()
+    /** The PDF's own objects ("page:id") that are removed, or moved to a new box (images). */
+    val removed = mutableStateMapOf<String, Moved>()
+    /** The selected object of the PDF, as "page:id". */
+    var selObj by mutableStateOf("")
+    /** The object a text being written replaces, until the text is confirmed. */
+    var replacing = ""
+    private val undo = ArrayDeque<Triple<List<Mark>, Map<String, String>, Map<String, Moved>>>()
     var canUndo by mutableStateOf(false)
         private set
     private var seq = 0L
@@ -68,6 +76,8 @@ class EditorModel(private val ctx: Context) {
                     name = displayName
                     marks.clear()
                     values.clear()
+                    removed.clear()
+                    selObj = ""
                     i.fields.forEach { values[it.name] = it.value }
                     undo.clear()
                     canUndo = false
@@ -89,19 +99,22 @@ class EditorModel(private val ctx: Context) {
     }
 
     fun snapshot() {
-        undo.addLast(marks.map { it.copy() } to values.toMap())
+        undo.addLast(Triple(marks.map { it.copy() }, values.toMap(), removed.toMap()))
         if (undo.size > 100) undo.removeFirst()
         canUndo = true
         dirty = true
     }
 
     fun undo() {
-        val (m, v) = undo.removeLastOrNull() ?: return
+        val (m, v, r) = undo.removeLastOrNull() ?: return
         marks.clear()
         marks.addAll(m)
         values.clear()
         values.putAll(v)
+        removed.clear()
+        removed.putAll(r)
         selected = 0
+        selObj = ""
         canUndo = undo.isNotEmpty()
         rev++
     }
@@ -115,10 +128,56 @@ class EditorModel(private val ctx: Context) {
     }
 
     fun removeSelected() {
+        if (selObj.isNotEmpty()) {
+            snapshot()
+            removed[selObj] = Moved(null)
+            selObj = ""
+            return
+        }
         if (selected == 0L) return
         snapshot()
         marks.removeAll { it.id == selected }
         selected = 0
+    }
+
+    fun objectOf(key: String): PdfObject? {
+        val page = key.substringBefore(':').toIntOrNull() ?: return null
+        val id = key.substringAfter(':')
+        return info?.objects?.firstOrNull { it.page == page && it.id == id }
+    }
+
+    /** The PDF's own object under a point: text first, then the smallest image or drawing. */
+    fun objectAt(page: Int, x: Float, y: Float, tol: Float): String {
+        var best = ""
+        var score = Float.MAX_VALUE
+        for (o in info?.objects.orEmpty()) {
+            if (o.page != page) continue
+            val key = "$page:${o.id}"
+            val r = removed[key]
+            if (r != null && r.to == null) continue
+            val b = r?.to ?: floatArrayOf(o.x, o.y, o.w, o.h)
+            if (x < b[0] - tol || x > b[0] + b[2] + tol || y < b[1] - tol || y > b[1] + b[3] + tol) continue
+            val sc = (if (o.kind == "text") 0f else 1f) + b[2] * b[3]
+            if (sc < score) { best = key; score = sc }
+        }
+        return best
+    }
+
+    /** A text mark that looks like the object's line, to rewrite or move it. Not added yet. */
+    fun textFor(key: String): Mark? {
+        val o = objectOf(key)?.takeIf { it.kind == "text" } ?: return null
+        val h = info?.sizes?.getOrNull(o.page)?.second ?: return null
+        val top = if (o.baseline > 0f) o.baseline - o.size * 0.95f / h else o.y
+        return Mark(nextId(), o.page, "text", o.x, top, color = o.color, text = o.text, size = o.size, bold = o.bold, serif = o.serif)
+    }
+
+    /** Puts [mark] in place of the object [key]. */
+    fun replace(key: String, mark: Mark) {
+        snapshot()
+        removed[key] = Moved(null)
+        marks += mark
+        selected = mark.id
+        selObj = ""
     }
 
     fun setValue(field: String, value: String) {
@@ -151,7 +210,8 @@ class EditorModel(private val ctx: Context) {
         val base = name.substringBeforeLast('.').ifBlank { "document" }
         val out = File(src.parentFile, "$base ($suffix).pdf")
         try {
-            PdfEdit.save(src, marks.toList(), changed, out)
+            val edits = removed.map { (k, v) -> ObjectEdit(k.substringBefore(':').toInt(), k.substringAfter(':'), v.to) }
+            PdfEdit.save(src, marks.toList(), changed, out, edits)
             val uri = Converter.save(ctx, out, outDir)
             withContext(Dispatchers.Main) { dirty = false }
             uri
@@ -159,6 +219,9 @@ class EditorModel(private val ctx: Context) {
             out.delete()
         }
     }
+
+    /** Where a removed object went: nowhere, or a new box for a moved image. */
+    class Moved(val to: FloatArray?)
 
     companion object {
         val COLORS = listOf(Color.rgb(27, 27, 27), Color.rgb(0, 95, 184), Color.rgb(196, 43, 28), Color.rgb(15, 123, 15), Color.rgb(255, 212, 0))

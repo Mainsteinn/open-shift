@@ -9,6 +9,7 @@ line is printed: {"id", "ok", "outputs"|"error"}. The app keeps a few
 """
 import json
 import os
+import re
 import sys
 
 from PIL import Image, ImageOps
@@ -304,11 +305,135 @@ def pdf_open(job):
                     f["on"] = w.on_state()
                     f["value"] = w.field_value not in (False, "Off", "", None)
                 fields.append(f)
+            objects = []
+            for o in _objects(page):
+                o = {k: v for k, v in o.items() if not k.startswith("_")}
+                x, y, w, h = o["box"]
+                # the colour around the object, to hide it in the preview once it is removed
+                pts = [(x - 0.004, y - 0.004), (x + w + 0.004, y - 0.004), (x - 0.004, y + h + 0.004), (x + w + 0.004, y + h + 0.004)]
+                px = [pix.pixel(min(pix.width - 1, max(0, int(a * pix.width))), min(pix.height - 1, max(0, int(b * pix.height)))) for a, b in pts]
+                o["bg"] = "#%02x%02x%02x" % max(set(px), key=px.count)[:3]
+                objects.append(o)
             pages.append({
                 "image": _b64(pix.tobytes("jpg", jpg_quality=82), "image/jpeg"),
-                "w": r.width, "h": r.height, "fields": fields,
+                "w": r.width, "h": r.height, "fields": fields, "objects": objects,
             })
     return [json.dumps(pages)]
+
+
+SERIF = re.compile(r"times|serif|roman|georgia|garamond|cambria|book|minion|palatino", re.I)
+
+
+def _objects(page):
+    """What is already on a page: lines of text, images and vector drawings, in a fixed order.
+
+    Boxes are [x, y, w, h] fractions of the visible page. Keys starting with "_" are for pdf_annotate.
+    """
+    import pymupdf
+
+    r = page.rect
+    rot = page.rotation_matrix
+    area = r.width * r.height
+
+    def frac(rect):
+        q = pymupdf.Rect(rect) * rot
+        q.normalize()
+        return [q.x0 / r.width, q.y0 / r.height, q.width / r.width, q.height / r.height]
+
+    out = []
+    for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]:
+        for line in b.get("lines", []):
+            spans = [s for s in line["spans"] if s["text"].strip()]
+            if not spans:
+                continue
+            rect = pymupdf.Rect()
+            for s in spans:
+                rect |= s["bbox"]
+            big = max(spans, key=lambda s: s["size"])
+            origin = pymupdf.Point(spans[0]["origin"]) * rot
+            out.append({
+                "id": f"t{len(out)}", "kind": "text", "box": frac(rect),
+                "text": "".join(s["text"] for s in line["spans"]).strip(),
+                "size": round(big["size"], 1), "color": "#%06x" % big["color"],
+                "bold": bool(big["flags"] & 16) or "bold" in big["font"].lower(),
+                "font": "serif" if SERIF.search(big["font"]) else "sans",
+                "baseline": origin.y / r.height, "_rect": rect, "_dir": line["dir"],
+            })
+    for n, img in enumerate(page.get_image_info(xrefs=True)):
+        rect = pymupdf.Rect(img["bbox"]) & r
+        if rect.is_empty:
+            continue
+        out.append({"id": f"i{n}", "kind": "image", "box": frac(rect), "_rect": rect, "_xref": img["xref"]})
+    drawings = [d for d in page.get_drawings() if d["rect"].width * d["rect"].height < 0.9 * area]
+    if len(drawings) <= 600:  # beyond that it is a map or a chart: too many pieces to pick from
+        for n, d in enumerate(drawings):
+            rect = pymupdf.Rect(d["rect"])
+            if rect.width < 1 and rect.height < 1:
+                continue
+            out.append({"id": f"d{n}", "kind": "drawing", "box": frac(rect), "_rect": rect})
+    return out
+
+
+def _remove_objects(doc, page, edits):
+    """Removes or moves objects that _objects found. edits: {"id", "to": [x, y, w, h] fractions (images)}"""
+    import pymupdf
+
+    objs = {o["id"]: o for o in _objects(page)}
+    texts, drawings, images = [], [], []
+    for e in edits:
+        o = objs.get(e["id"])
+        if o:
+            {"text": texts, "drawing": drawings, "image": images}[o["kind"]].append((o, e))
+    if texts:
+        for o, _ in texts:
+            q = pymupdf.Rect(o["_rect"])
+            # only characters inside the line: shrink across the line so neighbours stay
+            if o["_dir"][0] >= o["_dir"][1]:
+                d = q.height * 0.3
+                q = pymupdf.Rect(q.x0 + 0.5, q.y0 + d, q.x1 - 0.5, q.y1 - d)
+            else:
+                d = q.width * 0.3
+                q = pymupdf.Rect(q.x0 + d, q.y0 + 0.5, q.x1 - d, q.y1 - 0.5)
+            page.add_redact_annot(q, fill=False, cross_out=False)
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE, graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+                              text=pymupdf.PDF_REDACT_TEXT_REMOVE)
+    if drawings:
+        for o, _ in drawings:
+            page.add_redact_annot(o["_rect"] + (-1, -1, 1, 1), fill=False, cross_out=False)
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                              graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED, text=pymupdf.PDF_REDACT_TEXT_NONE)
+    if images:
+        r = page.rect
+        derot = page.derotation_matrix
+        uses = {}
+        for p in doc:
+            for i in p.get_image_info(xrefs=True):
+                uses[i["xref"]] = uses.get(i["xref"], 0) + 1
+        redact = False
+        for o, e in images:
+            xref = o["_xref"]
+            if e.get("to") and xref:
+                info = doc.extract_image(xref)
+                pix = pymupdf.Pixmap(info["image"])
+                if info.get("smask"):
+                    pix = pymupdf.Pixmap(pix, pymupdf.Pixmap(doc.extract_image(info["smask"])["image"]))
+                x, y, w, h = e["to"]
+                to = pymupdf.Rect(pymupdf.Point(x * r.width, y * r.height) * derot,
+                                  pymupdf.Point((x + w) * r.width, (y + h) * r.height) * derot)
+                to.normalize()
+                o["_new"] = (to, pix)
+            if xref and uses.get(xref) == 1:
+                page.delete_image(xref)
+            else:
+                page.add_redact_annot(o["_rect"], fill=False, cross_out=False)
+                redact = True
+        if redact:
+            page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_REMOVE,
+                                  graphics=pymupdf.PDF_REDACT_LINE_ART_NONE, text=pymupdf.PDF_REDACT_TEXT_NONE)
+        for o, _ in images:
+            if "_new" in o:
+                to, pix = o["_new"]
+                page.insert_image(to, pixmap=pix, keep_proportion=False)
 
 
 def _color(hexstr):
@@ -329,7 +454,13 @@ def pdf_annotate(job):
 
     opts = job.get("opts", {})
     font = opts.get("font")
+    fonts = opts.get("fonts", {})
     doc = pymupdf.open(job["input"])
+    removals = {}
+    for e in opts.get("objects", []):
+        removals.setdefault(int(e["page"]), []).append(e)
+    for pno, edits in removals.items():
+        _remove_objects(doc, doc[pno], edits)
     by_xref = {}
     for f in opts.get("fields", []):
         by_xref[(int(f["page"]), int(f["xref"]))] = f["value"]
@@ -380,7 +511,9 @@ def pdf_annotate(job):
         elif kind == "text":
             x, y = it["box"][0], it["box"][1]
             size = float(it.get("size", 12))
-            kw = {"fontname": "F0", "fontfile": font} if font and os.path.exists(font) else {"fontname": "helv"}
+            key = it.get("font", "sans") + ("-bold" if it.get("bold") else "")
+            file = fonts.get(key) or fonts.get(it.get("font", "sans")) or font
+            kw = {"fontname": "F" + key.replace("-", ""), "fontfile": file} if file and os.path.exists(file) else {"fontname": "helv"}
             lines = str(it.get("text", "")).split("\n")
             for i, line in enumerate(lines):
                 # baseline of each line, measured on the visible page

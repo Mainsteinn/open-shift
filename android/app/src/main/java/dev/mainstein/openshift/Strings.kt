@@ -53,7 +53,7 @@ open class Strings {
     open val edEmptySub = "Add text, highlights, drawings and your signature. The original stays as it is; a copy is saved."
     open val edTools = mapOf("select" to "Select", "text" to "Text", "highlight" to "Highlight", "ink" to "Draw", "sign" to "Sign")
     open val edHints = mapOf(
-        "select" to "Tap to select, drag to move.",
+        "select" to "Tap anything, the PDF's own text and images too. Drag to move, tap again to edit text.",
         "text" to "Tap where the text should start.",
         "highlight" to "Drag over what you want to highlight.",
         "ink" to "Draw with your finger or pen.",
@@ -71,7 +71,7 @@ open class Strings {
     open val edUseSig = "Use signature"
     open val edSigHint = "Saved only on this phone."
     open val edSaved = "PDF saved"
-    open val edSuffix = "signed"
+    open val edSuffix = "edited"
     open val ok = "OK"
     open val bigger = "Bigger"
     open val smaller = "Smaller"
@@ -134,7 +134,7 @@ open class Strings {
         override val edEmptySub = "Metin, vurgu, çizim ve imzanızı ekleyin. Asıl dosya değişmez, bir kopyası kaydedilir."
         override val edTools = mapOf("select" to "Seç", "text" to "Metin", "highlight" to "Vurgula", "ink" to "Çiz", "sign" to "İmza")
         override val edHints = mapOf(
-            "select" to "Seçmek için dokunun, taşımak için sürükleyin.",
+            "select" to "Her şeye dokunabilirsiniz, PDF'in kendi metin ve görsellerine de. Sürükleyerek taşıyın, metni düzenlemek için tekrar dokunun.",
             "text" to "Metnin başlayacağı yere dokunun.",
             "highlight" to "Vurgulamak istediğiniz yerin üzerinden sürükleyin.",
             "ink" to "Parmağınız veya kalemle çizin.",
@@ -152,7 +152,7 @@ open class Strings {
         override val edUseSig = "İmzayı kullan"
         override val edSigHint = "Yalnızca bu telefonda saklanır."
         override val edSaved = "PDF kaydedildi"
-        override val edSuffix = "imzalı"
+        override val edSuffix = "düzenlendi"
         override val ok = "Tamam"
         override val bigger = "Büyüt"
         override val smaller = "Küçült"

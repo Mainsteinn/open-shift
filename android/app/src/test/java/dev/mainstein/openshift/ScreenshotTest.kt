@@ -43,7 +43,7 @@ class ScreenshotTest {
 
     private fun all(prefix: String) {
         val m = model()
-        val a = Actions({}, {}, {}, {}, {}, {}, {}, {}, "1.0.2")
+        val a = Actions({}, {}, {}, {}, {}, {}, {}, {}, "1.0.3")
         var dark by mutableStateOf(false)
         compose.setContent { ShiftTheme(dark) { MainScreen(m, a) } }
         for (d in listOf(false, true)) {

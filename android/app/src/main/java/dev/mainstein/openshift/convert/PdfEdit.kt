@@ -33,11 +33,13 @@ class Mark(
     var color: Int = Color.BLACK,
     var text: String = "",
     var size: Float = 12f,
+    var bold: Boolean = false,
+    var serif: Boolean = false,
     var points: List<Pair<Float, Float>> = emptyList(),
     var width: Float = 2f,
     val image: Bitmap? = null,
 ) {
-    fun copy() = Mark(id, page, type, x, y, w, h, color, text, size, points, width, image)
+    fun copy() = Mark(id, page, type, x, y, w, h, color, text, size, bold, serif, points, width, image)
 }
 
 class FormField(
@@ -52,8 +54,8 @@ class FormField(
     val options: List<String> = emptyList(),
 )
 
-/** Page sizes in points (as seen on screen) and form fields of a PDF. */
-class PdfInfo(val sizes: List<Pair<Float, Float>>, val fields: List<FormField>)
+/** Page sizes in points (as seen on screen), form fields and the objects already on the pages. */
+class PdfInfo(val sizes: List<Pair<Float, Float>>, val fields: List<FormField>, val objects: List<PdfObject> = emptyList())
 
 /** Keeps the PDF open and renders pages on demand. */
 class PageRenderer(file: File) : Closeable {
@@ -148,11 +150,21 @@ object PdfEdit {
                 if (type != "checkbox") break // one box per field is enough to edit it
             }
         }
-        PdfInfo(sizes, fields)
+        val objects = doc.pages.flatMapIndexed { i, page ->
+            val frame = Frame(page)
+            // a page that cannot be read this way still opens, only without its objects
+            runCatching { PdfObjects.find(PageScan(page).scan(), i, frame::toVisible).map { it.obj } }.getOrDefault(emptyList())
+        }
+        PdfInfo(sizes, fields, objects)
     }
 
-    private fun font(doc: PDDocument): PDFont {
-        val candidates = listOf("Roboto-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf", "NotoSerif-Regular.ttf")
+    private fun font(doc: PDDocument, bold: Boolean, serif: Boolean): PDFont {
+        val candidates = when {
+            serif && bold -> listOf("NotoSerif-Bold.ttf", "DroidSerif-Bold.ttf")
+            serif -> listOf("NotoSerif-Regular.ttf", "DroidSerif-Regular.ttf")
+            bold -> listOf("Roboto-Bold.ttf", "NotoSans-Bold.ttf", "DroidSans-Bold.ttf")
+            else -> emptyList()
+        } + listOf("Roboto-Regular.ttf", "NotoSans-Regular.ttf", "DroidSans.ttf", "NotoSerif-Regular.ttf")
         for (name in candidates) {
             val f = File("/system/fonts", name)
             if (!f.exists()) continue
@@ -161,12 +173,19 @@ object PdfEdit {
             } catch (_: Exception) {
             }
         }
-        return PDType1Font.HELVETICA
+        return when {
+            serif -> if (bold) PDType1Font.TIMES_BOLD else PDType1Font.TIMES_ROMAN
+            else -> if (bold) PDType1Font.HELVETICA_BOLD else PDType1Font.HELVETICA
+        }
     }
 
     /** Writes the marks and form values into [out]; the input stays as it is. */
-    fun save(input: File, marks: List<Mark>, values: Map<String, String>, out: File) {
+    fun save(input: File, marks: List<Mark>, values: Map<String, String>, out: File, objects: List<ObjectEdit> = emptyList()) {
         PDDocument.load(input).use { doc ->
+            for ((index, list) in objects.groupBy { it.page }) {
+                val frame = Frame(doc.getPage(index))
+                PdfObjects.apply(doc, index, list, frame::toVisible, frame::toPdf)
+            }
             val form = doc.documentCatalog.acroForm
             if (form != null && values.isNotEmpty()) {
                 for ((name, v) in values) {
@@ -183,12 +202,12 @@ object PdfEdit {
                     }
                 }
             }
-            val font by lazy { font(doc) }
+            val fonts = HashMap<Pair<Boolean, Boolean>, PDFont>()
             for ((index, list) in marks.groupBy { it.page }) {
                 val page = doc.getPage(index)
                 val frame = Frame(page)
                 PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                    for (m in list) draw(doc, cs, frame, m) { font }
+                    for (m in list) draw(doc, cs, frame, m) { fonts.getOrPut(m.bold to m.serif) { font(doc, m.bold, m.serif) } }
                 }
             }
             doc.save(out)

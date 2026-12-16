@@ -337,6 +337,14 @@ body.dragging .dropveil { display: grid; }
 .ov[data-tool="text"] { cursor: text; }
 .ov[data-tool="highlight"], .ov[data-tool="ink"], .ov[data-tool="sign"] { cursor: crosshair; }
 .ov svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ov svg { pointer-events: none; }
+.ov svg [data-id] { pointer-events: visiblePainted; }
+.cover { position: absolute; pointer-events: none; }
+.obj { position: absolute; pointer-events: none; }
+.obj.sel { outline: 1.5px solid #005fb8; outline-offset: 1px; background-color: rgba(0, 95, 184, 0.06); }
+.obj.hov { outline: 1px dashed rgba(0, 95, 184, 0.8); outline-offset: 1px; }
+.obj.moved { pointer-events: auto; cursor: move; background-repeat: no-repeat; }
+.obj .grip { pointer-events: auto; }
 .ov svg .sel { outline: 1px dashed #005fb8; }
 .ov svg path.sel { filter: drop-shadow(0 0 2px #005fb8); }
 .mark { position: absolute; user-select: none; }
