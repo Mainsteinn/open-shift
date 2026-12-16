@@ -323,23 +323,23 @@ internal object PdfObjects {
         if (replace.isEmpty()) return
         val parser = PDFStreamParser(page)
         val tokens = mutableListOf<Any>()
-        var pending = mutableListOf<Any>()
+        val pending = mutableListOf<Any>()
         var n = 0
         while (true) {
             val tok = parser.parseNextToken() ?: break
             if (tok !is Operator) {
-                pending += tok
+                pending.add(tok)
                 continue
             }
             val r = replace[n++]
             when {
-                r == null -> { tokens += pending; tokens += tok }
-                r.any { it === KEEP } -> for (x in r) if (x === KEEP) { tokens += pending; tokens += tok } else tokens += x
-                else -> tokens += r
+                r == null -> { tokens.addAll(pending); tokens.add(tok) }
+                r.any { it === KEEP } -> for (x in r) if (x === KEEP) { tokens.addAll(pending); tokens.add(tok) } else tokens.add(x)
+                else -> tokens.addAll(r)
             }
-            pending = mutableListOf()
+            pending.clear()
         }
-        tokens += pending
+        tokens.addAll(pending)
         val stream = PDStream(doc)
         stream.createOutputStream(COSName.FLATE_DECODE).use { ContentStreamWriter(it).writeTokens(tokens) }
         page.setContents(stream)
