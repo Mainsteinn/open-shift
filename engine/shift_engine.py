@@ -268,6 +268,134 @@ def font(job, target):
     return [job["output"]]
 
 
+# ---- PDF editor ------------------------------------------------------------
+
+def _b64(data, mime):
+    import base64
+
+    return f"data:{mime};base64," + base64.b64encode(data).decode()
+
+
+def pdf_open(job):
+    """Page images and form fields for the editor. Coordinates are fractions of the visible page."""
+    import pymupdf
+
+    width = int(job.get("opts", {}).get("width", 900))
+    pages = []
+    with pymupdf.open(job["input"]) as doc:
+        if doc.needs_pass:
+            raise ValueError("password-protected PDF")
+        for page in doc:
+            r = page.rect
+            zoom = width / max(r.width, 1)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+            fields = []
+            for w in page.widgets() or []:
+                box = w.rect * page.rotation_matrix
+                box.normalize()
+                f = {
+                    "name": w.field_name, "type": w.field_type_string.lower(), "value": w.field_value,
+                    "box": [box.x0 / r.width, box.y0 / r.height, box.width / r.width, box.height / r.height],
+                    "xref": w.xref,
+                }
+                if w.field_type in (pymupdf.PDF_WIDGET_TYPE_COMBOBOX, pymupdf.PDF_WIDGET_TYPE_LISTBOX):
+                    f["options"] = [o if isinstance(o, str) else o[0] for o in (w.choice_values or [])]
+                if w.field_type in (pymupdf.PDF_WIDGET_TYPE_CHECKBOX, pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON):
+                    f["on"] = w.on_state()
+                    f["value"] = w.field_value not in (False, "Off", "", None)
+                fields.append(f)
+            pages.append({
+                "image": _b64(pix.tobytes("jpg", jpg_quality=82), "image/jpeg"),
+                "w": r.width, "h": r.height, "fields": fields,
+            })
+    return [json.dumps(pages)]
+
+
+def _color(hexstr):
+    h = hexstr.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def pdf_annotate(job):
+    """Writes text, highlights, ink, images (signatures) and form values into the PDF.
+
+    opts.items: {"page", "type": text|highlight|ink|image, "box": [x, y, w, h] fractions,
+                 "text", "size" (pt), "color", "points": [[x, y], ...] fractions, "width" (pt), "image" (data URI)}
+    opts.fields: {"page", "xref", "value"}; opts.font: a TTF for text with any characters.
+    """
+    import base64
+
+    import pymupdf
+
+    opts = job.get("opts", {})
+    font = opts.get("font")
+    doc = pymupdf.open(job["input"])
+    by_xref = {}
+    for f in opts.get("fields", []):
+        by_xref[(int(f["page"]), int(f["xref"]))] = f["value"]
+    if by_xref:
+        for pno in {p for p, _ in by_xref}:
+            for w in doc[pno].widgets() or []:
+                key = (pno, w.xref)
+                if key not in by_xref:
+                    continue
+                v = by_xref[key]
+                if w.field_type in (pymupdf.PDF_WIDGET_TYPE_CHECKBOX, pymupdf.PDF_WIDGET_TYPE_RADIOBUTTON):
+                    w.field_value = w.on_state() if v else "Off"
+                else:
+                    w.field_value = str(v)
+                w.update()
+    for it in opts.get("items", []):
+        page = doc[int(it["page"])]
+        r = page.rect
+        derot = page.derotation_matrix
+
+        def pt(x, y):
+            return pymupdf.Point(r.x0 + x * r.width, r.y0 + y * r.height) * derot
+
+        def rect(box):
+            x, y, w, h = box
+            q = pymupdf.Rect(pt(x, y), pt(x + w, y + h))
+            q.normalize()
+            return q
+
+        kind = it["type"]
+        color = _color(it.get("color", "#000000"))
+        if kind == "highlight":
+            shape = page.new_shape()
+            shape.draw_rect(rect(it["box"]))
+            shape.finish(color=None, fill=color, fill_opacity=0.35)
+            shape.commit()
+        elif kind == "ink":
+            pts = [pt(x, y) for x, y in it["points"]]
+            if len(pts) > 1:
+                shape = page.new_shape()
+                shape.draw_polyline(pts)
+                shape.finish(color=color, width=float(it.get("width", 2)), closePath=False,
+                             lineCap=1, lineJoin=1)
+                shape.commit()
+        elif kind == "image":
+            data = base64.b64decode(it["image"].split(",", 1)[1])
+            page.insert_image(rect(it["box"]), stream=data, rotate=page.rotation, keep_proportion=True)
+        elif kind == "text":
+            x, y = it["box"][0], it["box"][1]
+            size = float(it.get("size", 12))
+            kw = {"fontname": "F0", "fontfile": font} if font and os.path.exists(font) else {"fontname": "helv"}
+            lines = str(it.get("text", "")).split("\n")
+            for i, line in enumerate(lines):
+                # baseline of each line, measured on the visible page
+                p = pt(x, y + (size * (0.95 + i * 1.25)) / r.height)
+                page.insert_text(p, line, fontsize=size, color=color, rotate=page.rotation, **kw)
+    if opts.get("flatten"):
+        try:
+            doc.bake(annots=True, widgets=True)
+        except Exception:
+            pass
+    doc.save(job["output"], garbage=3, deflate=True)
+    doc.close()
+    return [job["output"]]
+
+
 def run(job):
     op = job["op"]
     target = os.path.splitext(job["output"])[1].lstrip(".").lower()
@@ -289,6 +417,10 @@ def run(job):
         return archive(job, target)
     if op == "font":
         return font(job, target)
+    if op == "pdf-open":
+        return pdf_open(job)
+    if op == "pdf-annotate":
+        return pdf_annotate(job)
     raise ValueError(f"unknown op {op}")
 
 

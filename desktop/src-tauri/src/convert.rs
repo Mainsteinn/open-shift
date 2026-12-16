@@ -499,6 +499,43 @@ pub fn merge(inputs: &[String], output: &Path) -> Result<String, String> {
     res
 }
 
+/// Page images and form fields of a PDF, as JSON, for the editor.
+pub fn pdf_open(input: &str) -> Result<String, String> {
+    let out = engine_call(serde_json::json!({
+        "id": "open", "op": "pdf-open", "input": input, "output": "", "opts": { "width": 1000 },
+    }))?;
+    out.first().map(|p| p.to_string_lossy().into_owned()).ok_or_else(|| "no pages".to_string())
+}
+
+/// A font with Turkish and other accented letters for text written onto PDFs.
+fn text_font() -> Option<String> {
+    let dir = std::env::var("WINDIR").map(|w| PathBuf::from(w).join("Fonts")).unwrap_or_default();
+    ["segoeui.ttf", "arial.ttf", "calibri.ttf"]
+        .iter()
+        .map(|f| dir.join(f))
+        .chain([PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")])
+        .find(|p| p.exists())
+        .map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Writes the editor's text, highlights, drawings, signatures and form values into a copy of the PDF.
+pub fn pdf_save(input: &str, mut opts: serde_json::Value, output: &Path) -> Result<String, String> {
+    let work = work_dir()?;
+    let tmp = work.join("edited.pdf");
+    if let Some(font) = text_font() {
+        opts["font"] = serde_json::Value::String(font);
+    }
+    let res = engine_call(serde_json::json!({
+        "id": "edit", "op": "pdf-annotate", "input": input, "output": tmp, "opts": opts,
+    }))
+    .and_then(|_| {
+        move_file(&tmp, output)?;
+        Ok(output.to_string_lossy().into_owned())
+    });
+    let _ = std::fs::remove_dir_all(&work);
+    res
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -575,6 +612,22 @@ mod tests {
             &out.join("merged.pdf"),
         );
         assert!(merged.is_ok(), "{merged:?}");
+        // PDF editor: open, then write text, a highlight, a drawing and an image onto it.
+        let note = out.join("note.pdf").to_string_lossy().into_owned();
+        let pages: serde_json::Value = serde_json::from_str(&pdf_open(&note).unwrap()).unwrap();
+        assert!(pages.as_array().is_some_and(|p| !p.is_empty()));
+        let dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+        let edits = serde_json::json!({ "items": [
+            { "page": 0, "type": "text", "box": [0.1, 0.1, 0, 0], "text": "İmza: Çağrı Şeker", "size": 14, "color": "#005fb8" },
+            { "page": 0, "type": "highlight", "box": [0.1, 0.2, 0.3, 0.05], "color": "#ffeb3b" },
+            { "page": 0, "type": "ink", "points": [[0.1, 0.5], [0.2, 0.55], [0.3, 0.5]], "width": 2, "color": "#c42b1c" },
+            { "page": 0, "type": "image", "box": [0.5, 0.8, 0.3, 0.1], "image": dot }
+        ]});
+        let signed = pdf_save(&note, edits, &out.join("signed.pdf"));
+        assert!(signed.is_ok(), "{signed:?}");
+        let text = run_job(&Job { id: "t".into(), input: signed.unwrap(), target: "txt".into() }, Some(&out), &|_| {}).unwrap();
+        let text = std::fs::read_to_string(&text[0]).unwrap();
+        assert!(text.contains("Çağrı Şeker"), "{text}");
         shutdown();
     }
 

@@ -21,6 +21,20 @@ export interface Update {
   outputs: string[];
   error: string | null;
 }
+export interface PdfField {
+  name: string;
+  type: string;
+  value: string | boolean;
+  box: [number, number, number, number];
+  xref: number;
+  options?: string[];
+}
+export interface PdfPage {
+  image: string;
+  w: number;
+  h: number;
+  fields: PdfField[];
+}
 interface Job {
   id: string;
   input: string;
@@ -41,6 +55,12 @@ const tauri = {
     return typeof r === "string" ? r : null;
   },
   pickSave: (name: string) => save({ defaultPath: name, filters: [{ name: "PDF", extensions: ["pdf"] }] }),
+  pickPdf: async () => {
+    const r = await open({ multiple: false, directory: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    return typeof r === "string" ? r : null;
+  },
+  pdfOpen: async (path: string) => JSON.parse(await invoke<string>("pdf_open", { path })) as PdfPage[],
+  pdfSave: (path: string, edits: unknown, output: string) => invoke<string>("pdf_save", { path, edits, output }),
   version: () => getVersion(),
   open: (p: string) => openPath(p),
   reveal: (p: string) => revealItemInDir(p),
@@ -55,6 +75,34 @@ const tauri = {
       }
     }),
 };
+
+/** A drawn A4 page for the browser preview of the PDF editor. */
+function samplePage(n: number): PdfPage {
+  const c = document.createElement("canvas");
+  c.width = 1000;
+  c.height = 1414;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = "#1b1b1b";
+  g.font = "600 44px Segoe UI, sans-serif";
+  g.fillText(n ? "Terms and conditions" : "Service agreement", 110, 170);
+  g.fillStyle = "#8a8a8a";
+  for (let i = 0; i < 22; i++) g.fillRect(110, 260 + i * 42 + (i > 6 ? 120 : 0), 780 - ((i * 53) % 240), 12);
+  g.font = "28px Segoe UI, sans-serif";
+  g.fillStyle = "#333";
+  if (!n) {
+    g.fillText("Full name", 110, 1140);
+    g.fillText("City", 560, 1140);
+    g.fillText("I accept the terms", 160, 1250);
+  }
+  const fields: PdfField[] = n ? [] : [
+    { name: "name", type: "text", value: "", box: [0.11, 0.815, 0.38, 0.03], xref: 1 },
+    { name: "city", type: "combobox", value: "", box: [0.56, 0.815, 0.33, 0.03], xref: 2, options: ["Ankara", "İstanbul", "İzmir"] },
+    { name: "accept", type: "checkbox", value: false, box: [0.11, 0.868, 0.025, 0.018], xref: 3 },
+  ];
+  return { image: c.toDataURL("image/jpeg", 0.85), w: 595, h: 842, fields };
+}
 
 /** Browser preview without the desktop shell (used for screenshots). */
 function preview(): typeof tauri {
@@ -86,7 +134,10 @@ function preview(): typeof tauri {
     pickFiles: async () => sample.map((s) => s.path),
     pickFolder: async () => null,
     pickSave: async () => null,
-    version: async () => "1.0.0",
+    pickPdf: async () => "C:/Users/me/Documents/Contract.pdf",
+    pdfOpen: async () => [0, 1].map((n) => samplePage(n)),
+    pdfSave: async () => "",
+    version: async () => "1.0.1",
     open: async () => {},
     reveal: async () => {},
     onUpdate: async (f) => {

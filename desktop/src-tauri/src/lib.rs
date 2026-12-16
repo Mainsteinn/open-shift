@@ -114,6 +114,18 @@ async fn merge_pdf(paths: Vec<String>, output: String) -> Result<String, String>
         .map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn pdf_open(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || convert::pdf_open(&path)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn pdf_save(path: String, edits: serde_json::Value, output: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || convert::pdf_save(&path, edits, Path::new(&output)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -124,7 +136,7 @@ pub fn run() {
             convert::warm_up();
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![inspect, convert, cancel, merge_pdf])
+        .invoke_handler(tauri::generate_handler![inspect, convert, cancel, merge_pdf, pdf_open, pdf_save])
         .build(tauri::generate_context!())
         .expect("failed to start")
         .run(|_, event| {

@@ -1,5 +1,6 @@
 import { LANGS, initialLang, type Lang } from "./i18n";
 import { backend, type FileInfo, type Update } from "./backend";
+import { editorView, mountEditor, openPdf } from "./editor";
 
 type Status = "queued" | "running" | "done" | "error";
 interface Item extends FileInfo {
@@ -84,6 +85,7 @@ const ICON = {
 const FILTERS = ["all", "document", "pdf", "sheet", "slides", "image", "video", "audio", "text", "archive", "font"] as const;
 const NAV_ICON: Record<string, string> = {
   convert: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  edit: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
   pdf: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v4h4M3 8v11a2 2 0 0 0 2 2h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
   history: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   settings: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v2.4m0 13.6v2.4M2.8 12h2.4m13.6 0h2.4M5.5 5.5l1.7 1.7m9.6 9.6 1.7 1.7M5.5 18.5l1.7-1.7m9.6-9.6 1.7-1.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
@@ -94,7 +96,7 @@ const MORE = {
   down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 
-type Page = "convert" | "pdf" | "history" | "settings";
+type Page = "convert" | "edit" | "pdf" | "history" | "settings";
 let page: Page = "convert";
 interface MergeItem { path: string; name: string; ext: string; kind: string; size: number }
 let mergeList: MergeItem[] = [];
@@ -124,7 +126,7 @@ function visible() {
 function nav() {
   return `<aside class="nav">
     <div class="brand">${LOGO}<span>Open Shift</span></div>
-    ${(["convert", "pdf", "history", "settings"] as Page[]).map((p) =>
+    ${(["convert", "edit", "pdf", "history", "settings"] as Page[]).map((p) =>
       `<button data-page="${p}" class="${p === page ? "on" : ""}" ${p === "settings" ? 'style="margin-top:auto"' : ""}>${NAV_ICON[p]}<span>${t.nav[p]}</span>${p === "convert" && items.length ? `<em>${items.length}</em>` : ""}</button>`).join("")}
     <div class="offline"><i></i>${t.offline}</div>
   </aside>`;
@@ -252,8 +254,9 @@ function settingsPage() {
 
 function render() {
   document.documentElement.lang = lang;
-  const body = page === "convert" ? convertPage() : page === "pdf" ? pdfPage() : page === "history" ? historyPage() : settingsPage();
-  app.innerHTML = nav() + `<main class="content">${body}</main><div class="dropveil"><div>${ICON.upload}<span>${t.dropHere}</span></div></div>`;
+  const body = page === "convert" ? convertPage() : page === "edit" ? editorView(t) : page === "pdf" ? pdfPage() : page === "history" ? historyPage() : settingsPage();
+  app.innerHTML = nav() + `<main class="content ${page}">${body}</main><div class="dropveil"><div>${ICON.upload}<span>${t.dropHere}</span></div></div>`;
+  if (page === "edit") mountEditor(app.querySelector(".content")!, t, (msg) => showToast(msg));
 }
 
 function updateRow(i: Item) {
@@ -264,8 +267,22 @@ function updateRow(i: Item) {
   if (s) s.textContent = t.progress(items.filter((x) => x.status === "done").length, items.length);
 }
 
+function showToast(msg: string) {
+  document.querySelector(".toast")?.remove();
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.textContent = msg;
+  document.body.append(el);
+  setTimeout(() => el.remove(), 3500);
+}
+
 async function addPaths(paths: string[]) {
   if (!paths.length) return;
+  if (page === "edit") {
+    const pdf = paths.find((p) => p.toLowerCase().endsWith(".pdf"));
+    if (pdf) await openPdf(pdf);
+    return;
+  }
   const infos = await backend.inspect(paths);
   if (page === "pdf") {
     const known = new Set(mergeList.map((m) => m.path));

@@ -313,3 +313,48 @@ body.dragging .dropveil { display: grid; }
   .row { grid-template-columns: 36px minmax(0, 1fr) 100px 72px; }
   .row .prog { display: none; }
 }
+
+/* PDF editor */
+.content.edit { gap: 10px; }
+.docname { color: var(--muted); max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 6px; }
+.ed-root { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.ed-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ed-bar .tools button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; }
+.ed-bar .tools svg { width: 16px; height: 16px; }
+.swatches { display: flex; gap: 6px; }
+.swatches button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--layer); background: var(--c); box-shadow: 0 0 0 1px var(--ctl-line); padding: 0; }
+.swatches button.on { box-shadow: 0 0 0 2px var(--accent); }
+.sigs { display: flex; align-items: center; gap: 6px; }
+.sig { height: 32px; padding: 2px 8px; border: 1px solid var(--ctl-line); border-radius: 4px; background: #fff; }
+.sig.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sig img { height: 26px; display: block; }
+.hint { font-size: 12px; flex-basis: 100%; }
+.ed-pages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 8px 24px; background: var(--base); border-radius: 6px; border: 1px solid var(--line); }
+.ed-page { position: relative; width: 100%; max-width: 900px; flex: none; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); margin-top: 12px; --pt: 1px; }
+.ed-page > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pno { font-size: 12px; color: var(--muted); }
+.ov { position: absolute; inset: 0; touch-action: none; }
+.ov[data-tool="text"] { cursor: text; }
+.ov[data-tool="highlight"], .ov[data-tool="ink"], .ov[data-tool="sign"] { cursor: crosshair; }
+.ov svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ov svg .sel { outline: 1px dashed #005fb8; }
+.ov svg path.sel { filter: drop-shadow(0 0 2px #005fb8); }
+.mark { position: absolute; user-select: none; }
+.mark.txt { font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.25; white-space: pre; padding: 0; margin: 0; cursor: move; transform: translateY(-0.05em); }
+.mark.sel { outline: 1px dashed #005fb8; outline-offset: 2px; }
+textarea.mark.txt { background: rgba(0, 95, 184, 0.06); border: 1px dashed #005fb8; resize: none; overflow: hidden; outline: none; min-width: 8em; cursor: text; user-select: text; }
+.mark.img { cursor: move; }
+.mark.img img { width: 100%; height: 100%; display: block; }
+.grip { position: absolute; right: -6px; bottom: -6px; width: 12px; height: 12px; border-radius: 50%; background: #005fb8; border: 2px solid #fff; cursor: nwse-resize; }
+.fld { position: absolute; border: 1px solid rgba(0, 95, 184, 0.55); background: rgba(0, 95, 184, 0.07); color: #1b1b1b; font: calc(var(--pt) * 10) "Segoe UI", sans-serif; padding: 0 4px; border-radius: 2px; }
+.fld:focus { outline: 2px solid #005fb8; background: #fff; }
+.fld.chk { padding: 0; margin: 0; accent-color: #005fb8; }
+.bad { color: var(--bad); }
+.toast { position: fixed; right: 24px; bottom: 24px; padding: 10px 16px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); color: var(--text); z-index: 20; }
+dialog.sigpad { border: 1px solid var(--line); border-radius: 8px; background: var(--layer); color: var(--text); padding: 20px; width: 620px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3); }
+dialog.sigpad::backdrop { background: rgba(0, 0, 0, 0.35); }
+dialog.sigpad h2 { margin-bottom: 12px; }
+dialog.sigpad canvas { display: block; width: 100%; height: auto; margin: 12px 0; background: #fff; border: 1px solid var(--ctl-line); border-radius: 6px; touch-action: none; cursor: crosshair; }
+dialog.sigpad .typed { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--ctl-line); border-radius: 4px; background: var(--ctl); margin-bottom: 12px; }
+dialog.sigpad .sigrow { display: flex; align-items: center; gap: 8px; }
+dialog.sigpad .sigrow .muted { font-size: 12px; }
