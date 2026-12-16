@@ -1,16 +1,19 @@
 package dev.mainstein.openshift.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,8 +26,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -37,24 +43,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.mainstein.openshift.AppModel
+import dev.mainstein.openshift.HistoryEntry
 import dev.mainstein.openshift.Item
 import dev.mainstein.openshift.Status
 import dev.mainstein.openshift.Strings
 import dev.mainstein.openshift.convert.Formats
+import java.text.DateFormat
+import java.util.Date
 
 class Actions(
     val pickFiles: () -> Unit,
@@ -62,158 +69,259 @@ class Actions(
     val open: (Item) -> Unit,
     val share: (Item) -> Unit,
     val openUri: (android.net.Uri) -> Unit,
+    val openEntry: (HistoryEntry) -> Unit,
+    val shareEntry: (HistoryEntry) -> Unit,
+    val version: String,
 )
+
+private val PAGES = listOf("convert", "pdf", "history", "settings")
+private val R4 = RoundedCornerShape(4.dp)
+private val R6 = RoundedCornerShape(6.dp)
 
 @Composable
 fun MainScreen(m: AppModel, a: Actions) {
     val p = LocalPalette.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.base)) {
+        if (maxWidth >= 600.dp) {
+            Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                SidePane(m)
+                Box(
+                    Modifier.weight(1f).fillMaxHeight().padding(top = 6.dp)
+                        .clip(RoundedCornerShape(topStart = 8.dp)).background(p.layer)
+                        .border(1.dp, p.line, RoundedCornerShape(topStart = 8.dp)),
+                ) { Page(m, a) }
+            }
+        } else {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Box(Modifier.weight(1f).fillMaxWidth().background(p.layer)) { Page(m, a) }
+                BottomNav(m)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SidePane(m: AppModel) {
+    val p = LocalPalette.current
+    val t = Strings.get()
+    Column(Modifier.width(220.dp).fillMaxHeight().padding(horizontal = 6.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.padding(start = 10.dp, bottom = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Logo(26.dp, p)
+            Spacer(Modifier.width(10.dp))
+            Text("Open Shift", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        }
+        PAGES.forEach { pg ->
+            if (pg == "settings") Spacer(Modifier.weight(1f))
+            val on = m.page == pg
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).clip(R6).background(if (on) p.navOn else Color.Transparent)
+                    .clickable(role = Role.Tab) { m.page = pg; m.notice = null },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(3.dp).height(16.dp).clip(CircleShape).background(if (on) p.accent else Color.Transparent))
+                Spacer(Modifier.width(10.dp))
+                Glyph(pg, p.text)
+                Spacer(Modifier.width(14.dp))
+                Text(t.nav.getValue(pg), color = p.text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                if (pg == "convert" && m.items.isNotEmpty()) Badge(m.items.size)
+                Spacer(Modifier.width(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Badge(n: Int) {
+    val p = LocalPalette.current
+    Text(
+        "$n", color = p.onAccent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+        modifier = Modifier.clip(CircleShape).background(p.accent).widthIn(min = 20.dp).padding(horizontal = 6.dp, vertical = 1.dp),
+    )
+}
+
+@Composable
+private fun BottomNav(m: AppModel) {
+    val p = LocalPalette.current
+    val t = Strings.get()
+    Column(Modifier.fillMaxWidth().background(p.base).navigationBarsPadding()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
+        Row(Modifier.fillMaxWidth().height(64.dp)) {
+            PAGES.forEach { pg ->
+                val on = m.page == pg
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab) { m.page = pg; m.notice = null },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box {
+                        Glyph(pg, if (on) p.accent else p.muted, Modifier.size(22.dp))
+                        if (pg == "convert" && m.items.isNotEmpty()) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(start = 18.dp)) { Badge(m.items.size) }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(t.nav.getValue(pg), color = if (on) p.text else p.muted, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.width(16.dp).height(3.dp).clip(CircleShape).background(if (on) p.accent else Color.Transparent))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Page(m: AppModel, a: Actions) {
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when (m.page) {
+            "pdf" -> PdfPage(m, a)
+            "history" -> HistoryPage(m, a)
+            "settings" -> SettingsPage(m, a)
+            else -> ConvertPage(m, a)
+        }
+    }
+}
+
+@Composable
+private fun Title(text: String, actions: @Composable () -> Unit = {}) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(text, color = p.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        actions()
+    }
+}
+
+@Composable
+private fun Std(text: String, glyph: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.height(36.dp).clip(R4).background(p.ctl).border(1.dp, p.ctlLine, R4)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val c = if (enabled) p.text else p.muted
+        if (glyph != null) { Glyph(glyph, c, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, color = c, fontSize = 14.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AccentButton(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
     Box(
-        Modifier.fillMaxSize().background(p.bg).drawBehind {
-            drawCircle(Brush.radialGradient(listOf(Accent.copy(alpha = p.glow), Color.Transparent), Offset(0f, 0f), size.width * 0.8f), size.width * 0.8f, Offset(0f, 0f))
-            drawCircle(Brush.radialGradient(listOf(Accent2.copy(alpha = p.glow * 0.8f), Color.Transparent), Offset(size.width, size.height), size.width * 0.8f), size.width * 0.8f, Offset(size.width, size.height))
-        },
-    ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 18.dp)) {
-            Header(m)
-            if (m.items.isEmpty()) Empty(a) else Work(m, a)
-        }
-        if (m.items.isNotEmpty()) Dock(m, a, Modifier.align(Alignment.BottomCenter))
-    }
+        modifier.height(40.dp).clip(R4).background(if (enabled) p.accent else p.accent.copy(alpha = 0.4f))
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = p.onAccent, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1) }
 }
 
 @Composable
-private fun Header(m: AppModel) {
+private fun IconBtn(glyph: String, label: String, tint: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val t = Strings.get()
-    Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
-        Logo(30.dp, p)
-        Spacer(Modifier.width(10.dp))
-        Text("Open Shift", color = p.text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(7.dp).clip(CircleShape).background(Accent2))
-        Spacer(Modifier.width(6.dp))
-        Text(t.offline, color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(10.dp))
-        val label = when (m.theme) { "light" -> "☀"; "dark" -> "☾"; else -> "◐" }
-        Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, p.line, RoundedCornerShape(12.dp))
-                .background(p.glass).clickable { m.cycleTheme() }.semantics { contentDescription = t.theme },
-            contentAlignment = Alignment.Center,
-        ) { Text(label, color = p.muted, fontSize = 16.sp) }
-    }
+    Box(
+        Modifier.size(40.dp).clip(R4).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { Glyph(glyph, (tint ?: p.muted).copy(alpha = if (enabled) 1f else 0.35f), Modifier.size(18.dp)) }
+}
+
+private fun Modifier.dashed(color: Color) = drawBehind {
+    drawRoundRect(
+        color, style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f))),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
+    )
 }
 
 @Composable
-private fun Empty(a: Actions) {
+private fun ColumnScope.ConvertPage(m: AppModel, a: Actions) {
     val p = LocalPalette.current
     val t = Strings.get()
-    Column(
-        Modifier.fillMaxSize().padding(bottom = 24.dp).navigationBarsPadding().clip(RoundedCornerShape(26.dp))
-            .dashed(p.dash, 26f).background(p.glass).clickable(onClick = a.pickFiles).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Box(
-            Modifier.size(76.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C6CFF), Accent2))),
-            contentAlignment = Alignment.Center,
-        ) { Text("↑", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.height(20.dp))
-        Text(t.dropTitle, color = p.text, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(6.dp))
-        Text(t.dropSub, color = p.muted, fontSize = 14.sp, style = TextStyle(textAlign = androidx.compose.ui.text.style.TextAlign.Center))
-        Spacer(Modifier.height(22.dp))
-        PrimaryButton(t.choose, true, a.pickFiles)
-        Spacer(Modifier.height(24.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("PDF ⇄ DOCX", "HEIC → JPG", "MOV → MP4").forEach { Chip(it) }
+    Title(t.nav.getValue("convert"))
+    if (m.items.isEmpty()) {
+        Column(
+            Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).background(p.card).dashed(p.ctlLine)
+                .clickable(onClick = a.pickFiles).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(60.dp).clip(RoundedCornerShape(12.dp)).background(p.accent.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Glyph("plus", p.accent, Modifier.size(28.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            Text(t.dropTitle, color = p.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(6.dp))
+            Text(t.dropSub, color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(20.dp))
+            AccentButton(t.choose, true, onClick = a.pickFiles)
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("PDF ⇄ DOCX", "HEIC → JPG", "MOV → MP4").forEach { Chip(it) } }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("XLSX → PDF", "MP4 → M4A", "ZIP → 7Z").forEach { Chip(it) } }
         }
-        Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("XLSX → PDF", "MP4 → M4A", "ZIP → 7Z").forEach { Chip(it) }
+        return
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Std(t.add, "plus", !m.busy, a.pickFiles)
+        AllMenu(m)
+        Std(t.clear, enabled = !m.busy) { m.clear() }
+    }
+    val counts = m.items.groupingBy { it.kind }.eachCount()
+    val tabs = listOf("all") + listOf("document", "pdf", "sheet", "slides", "image", "video", "audio", "text", "archive").filter { it in counts }
+    if (tabs.size > 2) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            items(tabs) { f ->
+                val on = f == m.filter
+                Column(Modifier.clip(R4).clickable(role = Role.Tab) { m.filter = f }.padding(horizontal = 10.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${t.kinds[f] ?: f} ${if (f == "all") m.items.size else counts[f]}",
+                        color = if (on) p.text else p.muted, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Box(Modifier.width(20.dp).height(3.dp).clip(CircleShape).background(if (on) p.accent else Color.Transparent))
+                }
+            }
+        }
+    }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+        items(m.visible(), key = { it.id }) { FileRow(it, m, a) }
+    }
+    val done = m.items.count { it.status == Status.Done }
+    val waiting = m.items.count { it.status == Status.Ready || it.status == Status.Error }
+    val canMerge = m.items.size > 1 && m.items.all { Formats.mergeable(it.ext) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${t.saveTo}: ", color = p.muted, fontSize = 13.sp)
+            Text(
+                folderName(m) ?: t.pickFolder, color = p.accent, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).clickable(enabled = !m.busy, onClick = a.pickFolder),
+            )
+            Text(m.notice ?: t.progress(done, m.items.size), color = p.muted, fontSize = 13.sp, maxLines = 1)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (canMerge && !m.busy) Std(t.combine) { if (m.outDir == null) a.pickFolder() else m.merge(m.items.map { it.uri to it.name }, a.openUri) }
+            Spacer(Modifier.weight(1f))
+            if (m.busy) Std(t.cancel) { m.cancel() }
+            else AccentButton(if (waiting > 0) "${t.convert} ($waiting)" else t.convert, waiting > 0) {
+                if (m.outDir == null) a.pickFolder() else m.start()
+            }
         }
     }
 }
+
+private fun folderName(m: AppModel) = m.outDir?.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifBlank { null }
 
 @Composable
 private fun Chip(text: String) {
     val p = LocalPalette.current
-    Text(
-        text, color = p.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(CircleShape).background(p.card).border(1.dp, p.line, CircleShape).padding(horizontal = 11.dp, vertical = 5.dp),
-    )
-}
-
-private fun Modifier.dashed(color: Color, radius: Float) = drawBehind {
-    drawRoundRect(
-        color, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * density),
-    )
-}
-
-@Composable
-private fun Work(m: AppModel, a: Actions) {
-    val p = LocalPalette.current
-    val t = Strings.get()
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).dashed(p.dash, 18f).background(p.glass)
-                .clickable(enabled = !m.busy, onClick = a.pickFiles).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF7C6CFF), Accent2))),
-                contentAlignment = Alignment.Center,
-            ) { Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.addMore, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Text(t.addKinds, color = p.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        val counts = m.items.groupingBy { it.kind }.eachCount()
-        val tabs = listOf("all") + listOf("document", "pdf", "sheet", "slides", "image", "video", "audio", "text", "archive").filter { it in counts }
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (tabs.size > 2) items(tabs) { f ->
-                    val on = f == m.filter
-                    Row(
-                        Modifier.clip(CircleShape).background(if (on) p.chipOnBg else Color.Transparent)
-                            .border(1.dp, if (on) Color.Transparent else p.line, CircleShape)
-                            .clickable { m.filter = f }.padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(t.kinds[f] ?: f, color = if (on) p.chipOnFg else p.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(5.dp))
-                        Text("${if (f == "all") m.items.size else counts[f]}", color = (if (on) p.chipOnFg else p.muted).copy(alpha = 0.7f), fontSize = 11.sp)
-                    }
-                }
-            }
-            AllMenu(m)
-        }
-        LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-            contentPadding = PaddingValues(bottom = 120.dp),
-        ) {
-            items(m.visible(), key = { it.id }) { Card(it, m, a) }
-        }
-    }
+    Text(text, color = p.muted, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).border(1.dp, p.line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp))
 }
 
 @Composable
 private fun AllMenu(m: AppModel) {
-    val p = LocalPalette.current
     val t = Strings.get()
     val pending = m.visible().filter { it.status != Status.Done }
     val common = pending.firstOrNull()?.targets?.filter { tg -> pending.all { tg in it.targets } } ?: emptyList()
     var open by remember { mutableStateOf(false) }
-    if (common.isEmpty() || m.busy) return
     Box {
-        Text(
-            "${t.convertAll} ▾", color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.clip(RoundedCornerShape(11.dp)).border(1.dp, p.line, RoundedCornerShape(11.dp)).background(p.card)
-                .clickable { open = true }.padding(horizontal = 11.dp, vertical = 8.dp),
-        )
+        Std("${t.convertAll}…", "chevron", common.isNotEmpty() && !m.busy) { open = true }
         DropdownMenu(open, { open = false }) {
             common.forEach { tg -> DropdownMenuItem({ Text(tg.uppercase()) }, { m.setAll(tg); open = false }) }
         }
@@ -221,58 +329,68 @@ private fun AllMenu(m: AppModel) {
 }
 
 @Composable
-private fun Card(i: Item, m: AppModel, a: Actions) {
+private fun RowCard(content: @Composable () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxWidth().clip(R6).background(p.card).border(1.dp, p.line, R6)) { content() }
+}
+
+@Composable
+private fun FileRow(i: Item, m: AppModel, a: Actions) {
     val p = LocalPalette.current
     val t = Strings.get()
-    val shape = RoundedCornerShape(16.dp)
-    val progress by animateFloatAsState(if (i.status == Status.Done) 1f else if (i.status == Status.Running) i.progress.coerceAtLeast(0.04f) else 0f, label = "p")
-    Box(Modifier.fillMaxWidth().clip(shape).background(p.card).border(1.dp, if (i.status == Status.Error) Danger.copy(alpha = 0.5f) else p.line, shape)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-            FileIcon(i.kind, i.ext)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(i.name, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sub = when (i.status) {
-                    Status.Running -> if (i.progress > 0f) t.pct((i.progress * 100).toInt()) else t.running
-                    Status.Done -> t.done
-                    Status.Error -> i.error ?: "Error"
-                    Status.Ready -> t.queued
+    val progress by animateFloatAsState(if (i.status == Status.Done) 1f else if (i.status == Status.Running) i.progress.coerceAtLeast(0.03f) else 0f, label = "p")
+    RowCard {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                FileIcon(i.kind, i.ext, Modifier.size(32.dp, 38.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(i.name, color = p.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (i.size > 0) size(i.size) else "", color = p.muted, fontSize = 12.sp)
                 }
-                Text(
-                    (if (i.size > 0 && i.status != Status.Error) size(i.size) + " · " else "") + sub,
-                    color = if (i.status == Status.Error) Danger else p.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
+                Spacer(Modifier.width(8.dp))
+                TargetBox(i, m)
+                when {
+                    i.status == Status.Done -> {
+                        IconBtn("check", t.open, p.ok) { a.open(i) }
+                        IconBtn("share", t.share) { a.share(i) }
+                    }
+                    else -> IconBtn("x", t.remove, enabled = !m.busy) { m.remove(i) }
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            TargetPill(i, m)
-            if (i.status == Status.Done) {
-                Spacer(Modifier.width(6.dp))
-                SmallButton("✓", t.open, p.okBg, p.okFg) { a.open(i) }
-                Spacer(Modifier.width(4.dp))
-                SmallButton("↗", t.share, Color.Transparent, p.muted) { a.share(i) }
-            } else if (!m.busy) {
-                Spacer(Modifier.width(4.dp))
-                SmallButton("×", t.remove, Color.Transparent, p.muted) { m.remove(i) }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(3.dp).clip(CircleShape).background(p.track)) {
+                    Box(Modifier.fillMaxWidth(progress).height(3.dp).clip(CircleShape).background(if (i.status == Status.Done) p.ok else p.accent))
+                }
+                Spacer(Modifier.width(10.dp))
+                val (st, c) = when (i.status) {
+                    Status.Running -> (if (i.progress > 0f) t.pct((i.progress * 100).toInt()) else t.running) to p.muted
+                    Status.Done -> t.done to p.ok
+                    Status.Error -> (i.error ?: "Error") to p.bad
+                    Status.Ready -> t.queued to p.muted
+                }
+                Text(st, color = c, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
             }
         }
-        Box(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth(progress).height(3.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0xFF7C6CFF), Accent2))),
-        )
     }
 }
 
 @Composable
-private fun TargetPill(i: Item, m: AppModel) {
+private fun TargetBox(i: Item, m: AppModel) {
     val p = LocalPalette.current
     var open by remember { mutableStateOf(false) }
-    val done = i.status == Status.Done
+    val enabled = !m.busy && i.status != Status.Done
     Box {
-        Text(
-            "→ ${i.target.uppercase()}", color = if (done) p.okFg else p.pillFg, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.clip(CircleShape).background(if (done) p.okBg else p.pill)
-                .clickable(enabled = !m.busy && !done) { open = true }.padding(horizontal = 11.dp, vertical = 7.dp),
-        )
+        Row(
+            Modifier.height(32.dp).widthIn(min = 84.dp).clip(R4).background(p.ctl).border(1.dp, p.ctlLine, R4)
+                .clickable(enabled = enabled) { open = true }.padding(start = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(i.target.uppercase(), color = if (enabled) p.text else p.muted, fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.width(6.dp))
+            Glyph("chevron", p.muted, Modifier.size(14.dp))
+        }
         DropdownMenu(open, { open = false }) {
             i.targets.forEach { tg -> DropdownMenuItem({ Text(tg.uppercase()) }, { m.remember(i, tg); open = false }) }
         }
@@ -280,80 +398,133 @@ private fun TargetPill(i: Item, m: AppModel) {
 }
 
 @Composable
-private fun SmallButton(glyph: String, label: String, bg: Color, fg: Color, onClick: () -> Unit) {
-    Box(
-        Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(bg).clickable(onClick = onClick).semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) { Text(glyph, color = fg, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+private fun Card(content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    Column(Modifier.fillMaxWidth().clip(R6).background(p.card).border(1.dp, p.line, R6).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
 }
 
 @Composable
-private fun PrimaryButton(text: String, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.height(46.dp).clip(RoundedCornerShape(14.dp))
-            .background(Brush.linearGradient(listOf(Accent, Blue)), alpha = if (enabled) 1f else 0.45f)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1) }
+private fun ColumnScope.EmptyNote(text: String) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp)).dashed(p.ctlLine).padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = p.muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+    }
 }
 
 @Composable
-private fun Dock(m: AppModel, a: Actions, modifier: Modifier) {
+private fun ColumnScope.PdfPage(m: AppModel, a: Actions) {
     val p = LocalPalette.current
     val t = Strings.get()
-    val shape = RoundedCornerShape(20.dp)
-    val done = m.items.count { it.status == Status.Done }
-    val frac = m.items.sumOf { (if (it.status == Status.Done) 1f else if (it.status == Status.Running) it.progress else 0f).toDouble() }.toFloat() / m.items.size
-    val waiting = m.items.count { it.status == Status.Ready || it.status == Status.Error }
-    val canMerge = m.items.size > 1 && m.items.all { Formats.mergeable(it.ext) }
-    Column(modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 14.dp).widthIn(max = 640.dp)) {
-        if (canMerge && !m.busy) {
-            Text(
-                t.combine, color = p.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.align(Alignment.End).padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp)).background(p.card)
-                    .border(1.dp, p.line, RoundedCornerShape(12.dp))
-                    .clickable { if (m.outDir == null) a.pickFolder() else m.merge(a.openUri) }.padding(horizontal = 14.dp, vertical = 9.dp),
-            )
-        }
-        Row(
-            Modifier.fillMaxWidth().clip(shape).background(if (p.dark) Color(0xEB0A0A0E) else Color(0xF2FFFFFF)).border(1.dp, p.line, shape)
-                .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Ring(frac, p)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(m.notice ?: t.progress(done, m.items.size), color = p.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val folder = m.outDir?.lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')?.ifBlank { null }
-                Text(
-                    "${t.saveTo}: ${folder ?: t.pickFolder}", color = p.pillFg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable(enabled = !m.busy, onClick = a.pickFolder),
-                )
+    Title(t.nav.getValue("pdf"))
+    Card {
+        Text(t.mergeTitle, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(t.mergeSub, color = p.muted, fontSize = 13.sp)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Std(t.add, "plus", !m.busy, a.pickFiles)
+        if (m.mergeList.isNotEmpty()) Std(t.clear, enabled = !m.busy) { m.mergeList.clear() }
+    }
+    if (m.mergeList.isEmpty()) EmptyNote(t.mergeEmpty)
+    else LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        itemsIndexed(m.mergeList, key = { _, f -> f.uri.toString() }) { n, f ->
+            RowCard {
+                Row(Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${n + 1}", color = p.muted, fontSize = 12.sp, modifier = Modifier.width(18.dp), textAlign = TextAlign.End)
+                    Spacer(Modifier.width(10.dp))
+                    FileIcon(f.kind, f.ext, Modifier.size(32.dp, 38.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, color = p.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (f.size > 0) size(f.size) else "", color = p.muted, fontSize = 12.sp)
+                    }
+                    IconBtn("up", t.up, enabled = n > 0) { m.moveMerge(n, -1) }
+                    IconBtn("down", t.down, enabled = n < m.mergeList.lastIndex) { m.moveMerge(n, 1) }
+                    IconBtn("x", t.remove) { m.mergeList.removeAt(n) }
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            if (m.busy) {
-                Box(
-                    Modifier.height(46.dp).clip(RoundedCornerShape(14.dp)).background(Danger).clickable { m.cancel() }.padding(horizontal = 18.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(t.cancel, color = Color.White, fontWeight = FontWeight.Bold) }
-            } else {
-                PrimaryButton(if (waiting > 0) "${t.convert} · $waiting" else t.convert, waiting > 0, {
-                    if (m.outDir == null) a.pickFolder() else m.start()
-                })
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(m.notice ?: t.files(m.mergeList.size), color = p.muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        AccentButton(t.mergeSave, m.mergeList.size > 1 && !m.busy) {
+            if (m.outDir == null) a.pickFolder() else m.merge(m.mergeList.map { it.uri to it.name }, a.openUri)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.HistoryPage(m: AppModel, a: Actions) {
+    val p = LocalPalette.current
+    val t = Strings.get()
+    Title(t.nav.getValue("history")) {
+        if (m.history.isNotEmpty()) Std(t.historyClear) { m.clearHistory() }
+    }
+    if (m.history.isEmpty()) { EmptyNote(t.historyEmpty); return }
+    val fmt = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(m.history, key = { it.uri.toString() + it.at }) { e ->
+            RowCard {
+                Row(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FileIcon(Formats.kind(e.to), e.to, Modifier.size(32.dp, 38.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.name, color = p.text, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${e.from.uppercase()} → ${e.to.uppercase()} · ${fmt.format(Date(e.at))}", color = p.muted, fontSize = 12.sp, maxLines = 1)
+                    }
+                    IconBtn("check", t.open, p.ok) { a.openEntry(e) }
+                    IconBtn("share", t.share) { a.shareEntry(e) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Ring(frac: Float, p: Palette) {
-    val v by animateFloatAsState(frac, label = "ring")
-    Canvas(Modifier.size(34.dp)) {
-        val s = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
-        val inset = 2.dp.toPx()
-        val sz = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset)
-        drawArc(p.line, 0f, 360f, false, Offset(inset, inset), sz, style = Stroke(4.dp.toPx()))
-        drawArc(Accent, -90f, 360f * v, false, Offset(inset, inset), sz, style = s)
+private fun ColumnScope.SettingsPage(m: AppModel, a: Actions) {
+    val p = LocalPalette.current
+    val t = Strings.get()
+    Title(t.nav.getValue("settings"))
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Card {
+            Text(t.appearance, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            listOf("system", "light", "dark").forEach { v ->
+                Row(
+                    Modifier.fillMaxWidth().clip(R4).clickable(role = Role.RadioButton) { m.setTheme(v) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val on = m.theme == v
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).background(if (on) p.accent else p.ctl).border(1.dp, if (on) p.accent else p.ctlLine, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { if (on) Box(Modifier.size(8.dp).clip(CircleShape).background(p.onAccent)) }
+                    Spacer(Modifier.width(12.dp))
+                    Text(t.themes.getValue(v), color = p.text, fontSize = 14.sp)
+                }
+            }
+        }
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.output, color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(t.outputHelp, color = p.muted, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(folderName(m) ?: t.notChosen, color = p.muted, fontSize = 12.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Std(t.change, "folder", !m.busy, a.pickFolder)
+            }
+        }
+        Card {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Logo(40.dp, p)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Open Shift", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(t.aboutText, color = p.muted, fontSize = 13.sp)
+                    Text("${t.version} ${a.version}", color = p.muted, fontSize = 12.sp)
+                }
+            }
+        }
     }
 }
 

@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
 
     private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) model.add(uris)
+        if (uris.isNotEmpty()) model.pick(uris)
     }
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) model.chooseOutDir(uri)
@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
             open = { item -> item.outputs.firstOrNull()?.let { view(it, item.target) } },
             share = { item -> share(item.outputs, item.target) },
             openUri = { view(it, "pdf") },
+            openEntry = { e -> view(e.uri, e.to) },
+            shareEntry = { e -> share(listOf(e.uri), e.to) },
+            version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty(),
         )
         setContent {
             val dark = when (model.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }

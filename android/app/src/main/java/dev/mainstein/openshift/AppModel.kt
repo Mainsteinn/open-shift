@@ -33,6 +33,13 @@ class Item(val id: Long, val uri: Uri, val name: String, val size: Long) {
     var error by mutableStateOf<String?>(null)
 }
 
+class MergeFile(val uri: Uri, val name: String, val size: Long) {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    val kind = Formats.kind(ext)
+}
+
+class HistoryEntry(val name: String, val from: String, val to: String, val kind: String, val uri: Uri, val at: Long)
+
 class AppModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val items = mutableStateListOf<Item>()
@@ -43,6 +50,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         private set
     var theme by mutableStateOf(prefs.getString("theme", "system")!!)
         private set
+    var page by mutableStateOf("convert")
+    val mergeList = mutableStateListOf<MergeFile>()
+    val history = mutableStateListOf<HistoryEntry>().apply { addAll(loadHistory()) }
     private var seq = 0L
     private var running: Job? = null
 
@@ -54,26 +64,52 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("outDir", uri.toString()).apply()
     }
 
-    fun cycleTheme() {
-        theme = when (theme) { "system" -> "light"; "light" -> "dark"; else -> "system" }
-        prefs.edit().putString("theme", theme).apply()
+    fun setTheme(value: String) {
+        theme = value
+        prefs.edit().putString("theme", value).apply()
     }
 
-    fun add(uris: List<Uri>): Int {
-        val ctx = getApplication<Application>()
-        var skipped = 0
-        for (u in uris) {
-            if (items.any { it.uri == u }) continue
-            var name = u.lastPathSegment?.substringAfterLast('/') ?: "file"
-            var size = 0L
-            runCatching {
-                ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+    private fun describe(u: Uri): Pair<String, Long> {
+        var name = u.lastPathSegment?.substringAfterLast('/') ?: "file"
+        var size = 0L
+        try {
+            getApplication<Application>().contentResolver
+                .query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
                     if (c.moveToFirst()) {
                         c.getString(0)?.let { name = it }
                         if (!c.isNull(1)) size = c.getLong(1)
                     }
                 }
-            }
+        } catch (_: Exception) {
+        }
+        return name to size
+    }
+
+    /** Files picked on the PDF tools page go to the merge list; everything else to the conversion list. */
+    fun pick(uris: List<Uri>) = if (page == "pdf") addToMerge(uris) else add(uris)
+
+    fun addToMerge(uris: List<Uri>) {
+        var skipped = 0
+        for (u in uris) {
+            if (mergeList.any { it.uri == u }) continue
+            val (name, size) = describe(u)
+            val f = MergeFile(u, name, size)
+            if (Formats.mergeable(f.ext)) mergeList += f else skipped++
+        }
+        notice = if (skipped > 0) Strings.get().unsupported(skipped) else null
+    }
+
+    fun moveMerge(index: Int, by: Int) {
+        val f = mergeList.removeAt(index)
+        mergeList.add((index + by).coerceIn(0, mergeList.size), f)
+    }
+
+    fun add(uris: List<Uri>): Int {
+        page = "convert"
+        var skipped = 0
+        for (u in uris) {
+            if (items.any { it.uri == u }) continue
+            val (name, size) = describe(u)
             val item = Item(++seq, u, name, size)
             if (item.targets.isEmpty()) { skipped++; continue }
             prefs.getString("target.${item.ext}", null)?.takeIf { it in item.targets }?.let { item.target = it }
@@ -123,6 +159,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                             item.outputs = Converter.run(ctx, item.uri, item.name, item.target, dir) { item.progress = it }
                             item.status = Status.Done
                             item.progress = 1f
+                            record(item)
                         } catch (e: CancellationException) {
                             item.status = Status.Ready
                             throw e
@@ -147,12 +184,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         busy = false
     }
 
-    fun merge(onDone: (Uri) -> Unit) {
+    fun merge(inputs: List<Pair<Uri, String>>, onDone: (Uri) -> Unit) {
         val dir = outDir ?: return
         busy = true
         viewModelScope.launch {
             try {
-                val uri = Converter.merge(getApplication(), items.map { it.uri to it.name }, dir)
+                val uri = Converter.merge(getApplication(), inputs, dir)
                 notice = Strings.get().merged
                 onDone(uri)
             } catch (e: Throwable) {
@@ -161,5 +198,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 busy = false
             }
         }
+    }
+
+    private fun record(item: Item) {
+        val now = System.currentTimeMillis()
+        item.outputs.forEachIndexed { n, u ->
+            val base = item.name.substringBeforeLast('.')
+            val name = if (item.outputs.size > 1) "$base-${n + 1}.${item.target}" else "$base.${item.target}"
+            history.add(0, HistoryEntry(name, item.ext, item.target, item.kind, u, now))
+        }
+        while (history.size > 200) history.removeAt(history.lastIndex)
+        saveHistory()
+    }
+
+    fun clearHistory() {
+        history.clear()
+        saveHistory()
+    }
+
+    private fun saveHistory() {
+        val arr = org.json.JSONArray()
+        history.forEach {
+            arr.put(org.json.JSONObject().put("name", it.name).put("from", it.from).put("to", it.to).put("kind", it.kind)
+                .put("uri", it.uri.toString()).put("at", it.at))
+        }
+        prefs.edit().putString("history", arr.toString()).apply()
+    }
+
+    private fun loadHistory(): List<HistoryEntry> = try {
+        val arr = org.json.JSONArray(prefs.getString("history", "[]"))
+        (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+            HistoryEntry(it.getString("name"), it.getString("from"), it.getString("to"), it.getString("kind"), Uri.parse(it.getString("uri")), it.getLong("at"))
+        }
+    } catch (_: Exception) {
+        emptyList()
     }
 }

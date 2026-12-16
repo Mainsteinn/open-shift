@@ -107,3 +107,44 @@ private fun DrawScope.symbol(kind: String) {
         }
     }
 }
+
+/** Thin line glyphs on a 24×24 grid, in the Fluent manner. */
+@Composable
+fun Glyph(name: String, color: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier) {
+        scale(this.size.width / 24f, this.size.height / 24f, Offset.Zero) {
+            val s = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            fun line(vararg pts: Float) = drawPath(Path().apply {
+                moveTo(pts[0], pts[1]); var i = 2
+                while (i < pts.size) { lineTo(pts[i], pts[i + 1]); i += 2 }
+            }, color, style = s)
+            when (name) {
+                "convert" -> { line(4f, 8f, 18f, 8f); line(14f, 4f, 18f, 8f, 14f, 12f); line(20f, 16f, 6f, 16f); line(10f, 12f, 6f, 16f, 10f, 20f) }
+                "pdf" -> {
+                    drawRoundRect(color, Offset(6f, 3f), Size(13f, 16f), CornerRadius(2f), style = s)
+                    line(3f, 8f, 3f, 19f); line(3f, 19f, 3f, 21f, 14f, 21f); line(9f, 8f, 16f, 8f); line(9f, 11.5f, 16f, 11.5f); line(9f, 15f, 13f, 15f)
+                }
+                "history" -> { drawCircle(color, 8.5f, Offset(12f, 12f), style = s); line(12f, 7.5f, 12f, 12f, 15f, 14f) }
+                "settings" -> {
+                    drawCircle(color, 3f, Offset(12f, 12f), style = s)
+                    for (k in 0 until 8) {
+                        val a = Math.toRadians(k * 45.0)
+                        val c = kotlin.math.cos(a).toFloat(); val n = kotlin.math.sin(a).toFloat()
+                        line(12f + c * 6.5f, 12f + n * 6.5f, 12f + c * 9f, 12f + n * 9f)
+                    }
+                }
+                "plus" -> { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) }
+                "x" -> { line(6.5f, 6.5f, 17.5f, 17.5f); line(17.5f, 6.5f, 6.5f, 17.5f) }
+                "check" -> line(5f, 12.5f, 9.5f, 17f, 19f, 7.5f)
+                "share" -> { line(12f, 15f, 12f, 4f); line(8f, 8f, 12f, 4f, 16f, 8f); line(5f, 12f, 5f, 20f, 19f, 20f, 19f, 12f) }
+                "up" -> line(6f, 14f, 12f, 8f, 18f, 14f)
+                "down" -> line(6f, 10f, 12f, 16f, 18f, 10f)
+                "chevron" -> line(8f, 10f, 12f, 14f, 16f, 10f)
+                "folder" -> drawPath(Path().apply {
+                    moveTo(3f, 7f); lineTo(3f, 17f); quadraticTo(3f, 19f, 5f, 19f); lineTo(19f, 19f); quadraticTo(21f, 19f, 21f, 17f)
+                    lineTo(21f, 9f); quadraticTo(21f, 7f, 19f, 7f); lineTo(11f, 7f); lineTo(9f, 5f); lineTo(5f, 5f); quadraticTo(3f, 5f, 3f, 7f); close()
+                }, color, style = s)
+            }
+        }
+    }
+}

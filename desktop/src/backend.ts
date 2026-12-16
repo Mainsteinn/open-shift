@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { getVersion } from "@tauri-apps/api/app";
 
 export interface FileInfo {
   path: string;
@@ -40,6 +41,7 @@ const tauri = {
     return typeof r === "string" ? r : null;
   },
   pickSave: (name: string) => save({ defaultPath: name, filters: [{ name: "PDF", extensions: ["pdf"] }] }),
+  version: () => getVersion(),
   open: (p: string) => openPath(p),
   reveal: (p: string) => revealItemInDir(p),
   onUpdate: (cb: (u: Update) => void) => listen<Update>("job", (e) => cb(e.payload)),
@@ -84,6 +86,7 @@ function preview(): typeof tauri {
     pickFiles: async () => sample.map((s) => s.path),
     pickFolder: async () => null,
     pickSave: async () => null,
+    version: async () => "1.0.0",
     open: async () => {},
     reveal: async () => {},
     onUpdate: async (f) => {

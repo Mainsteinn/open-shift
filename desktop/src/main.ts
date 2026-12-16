@@ -82,6 +82,34 @@ const ICON = {
 };
 
 const FILTERS = ["all", "document", "pdf", "sheet", "slides", "image", "video", "audio", "text", "archive", "font"] as const;
+const NAV_ICON: Record<string, string> = {
+  convert: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  pdf: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h7l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v4h4M3 8v11a2 2 0 0 0 2 2h9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>`,
+  history: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  settings: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.8v2.4m0 13.6v2.4M2.8 12h2.4m13.6 0h2.4M5.5 5.5l1.7 1.7m9.6 9.6 1.7 1.7M5.5 18.5l1.7-1.7m9.6-9.6 1.7-1.7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+};
+const MORE = {
+  plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  up: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+};
+
+type Page = "convert" | "pdf" | "history" | "settings";
+let page: Page = "convert";
+interface MergeItem { path: string; name: string; ext: string; kind: string; size: number }
+let mergeList: MergeItem[] = [];
+interface HistoryEntry { name: string; from: string; to: string; kind: string; out: string; at: number }
+let history: HistoryEntry[] = JSON.parse(localStorage.getItem("history") || "[]");
+let version = "";
+backend.version().then((v) => { version = v; if (page === "settings") render(); });
+
+function remember(i: Item) {
+  for (const out of i.outputs) {
+    history.unshift({ name: out.split(/[\\/]/).pop() || out, from: i.ext, to: i.target, kind: i.kind, out, at: Date.now() });
+  }
+  history = history.slice(0, 200);
+  localStorage.setItem("history", JSON.stringify(history));
+}
 
 function commonTargets(): string[] {
   const waiting = visible().filter((i) => i.status !== "done");
@@ -93,124 +121,159 @@ function visible() {
   return filter === "all" ? items : items.filter((i) => i.kind === filter);
 }
 
-function header() {
-  const th = localStorage.getItem("theme") || "system";
-  return `<header class="bar">
+function nav() {
+  return `<aside class="nav">
     <div class="brand">${LOGO}<span>Open Shift</span></div>
-    <div class="tools">
-      <span class="status"><i></i>${t.offline}</span>
-      <div class="seg" role="group" aria-label="${t.language}">
-        ${(["tr", "en"] as Lang[]).map((l) => `<button data-lang="${l}" class="${l === lang ? "on" : ""}">${l.toUpperCase()}</button>`).join("")}
-      </div>
-      <button class="icon" data-act="theme" title="${t.theme}" aria-label="${t.theme}">${th === "dark" ? ICON.moon : th === "light" ? ICON.sun : ICON.auto}</button>
-    </div>
-  </header>`;
+    ${(["convert", "pdf", "history", "settings"] as Page[]).map((p) =>
+      `<button data-page="${p}" class="${p === page ? "on" : ""}" ${p === "settings" ? 'style="margin-top:auto"' : ""}>${NAV_ICON[p]}<span>${t.nav[p]}</span>${p === "convert" && items.length ? `<em>${items.length}</em>` : ""}</button>`).join("")}
+    <div class="offline"><i></i>${t.offline}</div>
+  </aside>`;
 }
 
-function empty() {
-  return `<section class="drop" data-act="choose">
-    <div class="drop-icon">${ICON.upload}</div>
-    <h1>${t.dropTitle}</h1>
-    <p>${t.dropSub}</p>
-    <button class="primary" data-act="choose">${t.choose}</button>
-    <div class="chips">
-      ${["PDF ⇄ DOCX", "DOCX → PDF", "XLSX → PDF", "PPTX → PDF", "HEIC → JPG", "PNG → WEBP", "MOV → MP4", "MP4 → MP3", "MD → DOCX"]
-        .map((c) => `<span>${c}</span>`).join("")}
-    </div>
-  </section>`;
-}
-
-function card(i: Item) {
-  const opts = i.targets.map((tg) => `<option value="${tg}" ${tg === i.target ? "selected" : ""}>→ ${tg.toUpperCase()}</option>`).join("");
-  let sub = `${size(i.size)} · `;
-  if (i.status === "running") sub += i.progress > 0 ? t.pct(Math.round(i.progress * 100)) : t.running;
-  else if (i.status === "done") sub += t.done;
-  else if (i.status === "error") sub = `<span class="err" title="${esc(i.error || "")}">${esc(i.error || "error")}</span>`;
-  else sub += t.queued;
+function row(i: Item) {
+  const opts = i.targets.map((tg) => `<option value="${tg}" ${tg === i.target ? "selected" : ""}>${tg.toUpperCase()}</option>`).join("");
   const locked = busy || i.status === "done";
+  const pct = i.status === "done" ? 100 : i.status === "running" ? Math.max(3, Math.round(i.progress * 100)) : 0;
+  let st = t.queued;
+  if (i.status === "running") st = i.progress > 0 ? t.pct(Math.round(i.progress * 100)) : t.running;
+  else if (i.status === "done") st = t.done;
+  else if (i.status === "error") st = `<span title="${esc(i.error || "")}">${esc(i.error || "error")}</span>`;
   const actions =
     i.status === "done"
-      ? `<button class="act ok" data-open="${i.id}" title="${t.open}" aria-label="${t.open}">${ICON.check}</button>
-         <button class="act" data-show="${i.id}" title="${t.show}" aria-label="${t.show}">${ICON.folder}</button>`
-      : `<button class="act rm" data-remove="${i.id}" title="${t.remove}" aria-label="${t.remove}" ${busy ? "disabled" : ""}>${ICON.x}</button>`;
-  const pct = i.status === "done" ? 100 : i.status === "running" ? Math.max(4, Math.round(i.progress * 100)) : 0;
-  return `<li class="card ${i.status}" data-id="${i.id}">
+      ? `<button class="icon" data-open="${i.id}" title="${t.open}" aria-label="${t.open}">${ICON.check}</button>
+         <button class="icon" data-show="${i.id}" title="${t.show}" aria-label="${t.show}">${ICON.folder}</button>`
+      : `<button class="icon" data-remove="${i.id}" title="${t.remove}" aria-label="${t.remove}" ${busy ? "disabled" : ""}>${ICON.x}</button>`;
+  return `<li class="row ${i.status}" data-id="${i.id}">
     ${fileIcon(i.kind, i.ext)}
-    <div class="meta"><b title="${esc(i.path)}">${esc(i.name)}</b><small>${sub}</small></div>
-    <label class="pill ${i.status === "done" ? "done" : ""}"><select data-target="${i.id}" ${locked ? "disabled" : ""} aria-label="${esc(i.name)}">${opts}</select></label>
-    ${actions}
-    <i class="line ${i.status === "running" && i.progress === 0 ? "indet" : ""}" style="width:${pct}%"></i>
+    <div class="meta"><b title="${esc(i.path)}">${esc(i.name)}</b><small>${size(i.size)}</small></div>
+    <label class="select"><select data-target="${i.id}" ${locked ? "disabled" : ""} aria-label="${esc(i.name)}">${opts}</select></label>
+    <div class="prog"><div class="track"><i class="${i.status === "running" && i.progress === 0 ? "indet" : ""}" style="width:${pct}%"></i></div><span class="st">${st}</span></div>
+    <div class="acts">${actions}</div>
   </li>`;
 }
 
-function ring(frac: number) {
-  const c = 2 * Math.PI * 14;
-  return `<svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="14"/><circle cx="18" cy="18" r="14" class="fg" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - frac)).toFixed(1)}" transform="rotate(-90 18 18)"/></svg>`;
+function head(title: string, tools = "") {
+  return `<div class="head"><h1>${title}</h1>${tools}</div>`;
 }
 
-function list() {
+function convertPage() {
+  if (!items.length) {
+    return head(t.nav.convert) + `<section class="drop" data-act="choose">
+      <div class="drop-icon">${ICON.upload}</div>
+      <h2>${t.dropTitle}</h2>
+      <p>${t.dropSub}</p>
+      <button class="accent" data-act="choose">${t.choose}</button>
+      <div class="chips">${["PDF ⇄ DOCX", "DOCX → PDF", "XLSX → PDF", "PPTX → PDF", "HEIC → JPG", "PNG → WEBP", "MOV → MP4", "MP4 → MP3", "MD → DOCX"].map((c) => `<span>${c}</span>`).join("")}</div>
+    </section>`;
+  }
   const shown = visible();
   const common = commonTargets();
   const pending = shown.filter((i) => i.status !== "done");
   const current = pending.length && pending.every((i) => i.target === pending[0].target) ? pending[0].target : "";
   const waiting = items.filter((i) => i.status === "queued" || i.status === "error").length;
   const doneN = items.filter((i) => i.status === "done").length;
-  const frac = items.length ? items.reduce((s, i) => s + (i.status === "done" ? 1 : i.status === "running" ? i.progress : 0), 0) / items.length : 0;
-  const canMerge = items.length > 1 && items.every((i) => i.mergeable);
   const counts = new Map<string, number>();
   for (const i of items) counts.set(i.kind, (counts.get(i.kind) || 0) + 1);
   const tabs = FILTERS.filter((f) => f === "all" || counts.has(f));
-  const folderName = outDir ? outDir.split(/[\\/]/).filter(Boolean).pop() : t.nextTo;
-  return `<section class="strip" data-act="choose">
-      <span class="strip-icon">${ICON.upload}</span>
-      <span class="strip-text"><b>${t.dropMore}</b><small>${t.dropKinds}</small></span>
-      <button class="ghost sm" data-act="choose" ${busy ? "disabled" : ""}>${t.choose}</button>
-    </section>
-    <nav class="tabs">
-      ${tabs.length > 2 ? tabs.map((f) => `<button data-filter="${f}" class="${f === filter ? "on" : ""}">${t.kinds[f]}<span>${f === "all" ? items.length : counts.get(f)}</span></button>`).join("") : ""}
+  const canMerge = items.length > 1 && items.every((i) => i.mergeable);
+  const tools = `<button class="std" data-act="choose" ${busy ? "disabled" : ""}>${MORE.plus}${t.add}</button>
+    <label class="std sel">${t.convertAll}:
+      <select data-act="all" ${busy || !common.length ? "disabled" : ""}>
+        ${current ? "" : `<option value="">${t.mixed}</option>`}
+        ${common.map((tg) => `<option value="${tg}" ${tg === current ? "selected" : ""}>${tg.toUpperCase()}</option>`).join("")}
+      </select></label>
+    <button class="std" data-act="clear" ${busy ? "disabled" : ""}>${t.clear}</button>`;
+  const folderName = outDir || t.nextTo;
+  return head(t.nav.convert, tools) +
+    (tabs.length > 2 ? `<nav class="pivot">${tabs.map((f) => `<button data-filter="${f}" class="${f === filter ? "on" : ""}">${t.kinds[f]} <span>${f === "all" ? items.length : counts.get(f)}</span></button>`).join("")}</nav>` : "") +
+    `<ul class="rows">${shown.map(row).join("")}</ul>
+    <footer class="foot">
+      <span class="muted">${t.saveTo}:</span>
+      <button class="link" data-act="folder" title="${esc(outDir || "")}" ${busy ? "disabled" : ""}>${esc(folderName)}</button>
+      ${outDir ? `<button class="link sm" data-act="nofolder">${t.reset}</button>` : ""}
       <span class="grow"></span>
-      <label class="all">${t.convertAll}
-        <select data-act="all" ${busy || !common.length ? "disabled" : ""}>
-          ${current ? "" : `<option value="">${t.mixed}</option>`}
-          ${common.map((tg) => `<option value="${tg}" ${tg === current ? "selected" : ""}>${tg.toUpperCase()}</option>`).join("")}
-        </select>
-      </label>
-      <button class="ghost sm" data-act="clear" ${busy ? "disabled" : ""}>${t.clear}</button>
-    </nav>
-    <ul class="grid">${shown.map(card).join("")}</ul>
-    <footer class="dock">
-      ${ring(frac)}
-      <div class="dock-text">
-        <b>${notice ? esc(notice) : t.progress(doneN, items.length)}</b>
-        <small>${t.saveTo}: <button class="link" data-act="folder" title="${esc(outDir || "")}" ${busy ? "disabled" : ""}>${esc(folderName || "")}</button>${outDir ? ` · <button class="link" data-act="nofolder">${t.reset}</button>` : ""}</small>
-      </div>
-      <span class="grow"></span>
-      ${canMerge && !busy ? `<button class="ghost" data-act="merge">${t.combine}</button>` : ""}
+      <span class="summary">${notice ? esc(notice) : t.progress(doneN, items.length)}</span>
+      ${canMerge && !busy ? `<button class="std" data-act="merge">${t.combine}</button>` : ""}
       ${busy
-        ? `<button class="danger" data-act="cancel">${t.cancel}</button>`
-        : `<button class="primary" data-act="convert" ${waiting ? "" : "disabled"}>${t.convert}${waiting ? ` · ${waiting}` : ""}</button>`}
+        ? `<button class="std" data-act="cancel">${t.cancel}</button>`
+        : `<button class="accent" data-act="convert" ${waiting ? "" : "disabled"}>${t.convert}${waiting ? ` (${waiting})` : ""}</button>`}
     </footer>`;
+}
+
+function pdfPage() {
+  const rows = mergeList.map((m, n) => `<li class="row simple">
+      <span class="num">${n + 1}</span>${fileIcon(m.kind, m.ext)}
+      <div class="meta"><b title="${esc(m.path)}">${esc(m.name)}</b><small>${size(m.size)}</small></div>
+      <div class="acts">
+        <button class="icon" data-mup="${n}" title="${t.up}" aria-label="${t.up}" ${n === 0 ? "disabled" : ""}>${MORE.up}</button>
+        <button class="icon" data-mdown="${n}" title="${t.down}" aria-label="${t.down}" ${n === mergeList.length - 1 ? "disabled" : ""}>${MORE.down}</button>
+        <button class="icon" data-mrm="${n}" title="${t.remove}" aria-label="${t.remove}">${ICON.x}</button>
+      </div></li>`).join("");
+  return head(t.nav.pdf, `<button class="std" data-act="madd">${MORE.plus}${t.add}</button>${mergeList.length ? `<button class="std" data-act="mclear">${t.clear}</button>` : ""}`) +
+    `<section class="card"><h2>${t.mergeTitle}</h2><p class="muted">${t.mergeSub}</p></section>
+    ${mergeList.length ? `<ul class="rows">${rows}</ul>` : `<div class="empty muted">${t.mergeEmpty}</div>`}
+    <footer class="foot"><span class="summary">${notice ? esc(notice) : t.files(mergeList.length)}</span><span class="grow"></span>
+      <button class="accent" data-act="msave" ${mergeList.length > 1 ? "" : "disabled"}>${t.mergeSave}</button></footer>`;
+}
+
+function historyPage() {
+  const fmt = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" });
+  const rows = history.map((h, n) => `<li class="row simple">
+      ${fileIcon(h.kind, h.to)}
+      <div class="meta"><b title="${esc(h.out)}">${esc(h.name)}</b><small>${h.from.toUpperCase()} → ${h.to.toUpperCase()} · ${fmt.format(h.at)}</small></div>
+      <div class="acts">
+        <button class="icon" data-hopen="${n}" title="${t.open}" aria-label="${t.open}">${ICON.check}</button>
+        <button class="icon" data-hshow="${n}" title="${t.show}" aria-label="${t.show}">${ICON.folder}</button>
+      </div></li>`).join("");
+  return head(t.nav.history, history.length ? `<button class="std" data-act="hclear">${t.historyClear}</button>` : "") +
+    (history.length ? `<ul class="rows">${rows}</ul>` : `<div class="empty muted">${t.historyEmpty}</div>`) +
+    (notice ? `<footer class="foot"><span class="summary">${esc(notice)}</span></footer>` : "");
+}
+
+function settingsPage() {
+  const th = localStorage.getItem("theme") || "system";
+  return head(t.nav.settings) + `<section class="card set">
+      <div><h2>${t.appearance}</h2></div>
+      <div class="radios">${["system", "light", "dark"].map((v) => `<label><input type="radio" name="theme" value="${v}" ${v === th ? "checked" : ""}><span>${t.themes[v]}</span></label>`).join("")}</div>
+    </section>
+    <section class="card set row2">
+      <div><h2>${t.language}</h2></div>
+      <div class="seg">${(["tr", "en"] as Lang[]).map((l) => `<button data-lang="${l}" class="${l === lang ? "on" : ""}">${l === "tr" ? "Türkçe" : "English"}</button>`).join("")}</div>
+    </section>
+    <section class="card set row2">
+      <div><h2>${t.output}</h2><p class="muted">${t.outputHelp}</p><p class="path">${esc(outDir || t.nextTo)}</p></div>
+      <div class="btns"><button class="std" data-act="folder">${t.change}</button>${outDir ? `<button class="std" data-act="nofolder">${t.reset}</button>` : ""}</div>
+    </section>
+    <section class="card set row2">
+      <div class="about">${LOGO}<div><h2>Open Shift</h2><p class="muted">${t.aboutText}</p></div></div>
+      <span class="muted">${t.version} ${esc(version)}</span>
+    </section>`;
 }
 
 function render() {
   document.documentElement.lang = lang;
-  app.innerHTML = `<div class="glow a"></div><div class="glow b"></div>` + header() + (items.length ? `<main class="work">${list()}</main>` : empty()) + `<div class="dropveil"><div>${ICON.upload}<span>${t.dropHere}</span></div></div>`;
+  const body = page === "convert" ? convertPage() : page === "pdf" ? pdfPage() : page === "history" ? historyPage() : settingsPage();
+  app.innerHTML = nav() + `<main class="content">${body}</main><div class="dropveil"><div>${ICON.upload}<span>${t.dropHere}</span></div></div>`;
 }
 
 function updateRow(i: Item) {
+  if (page !== "convert") return;
   const el = app.querySelector(`li[data-id="${i.id}"]`);
-  if (el) el.outerHTML = card(i);
-  const dock = app.querySelector(".dock");
-  if (dock) {
-    const frac = items.reduce((s, x) => s + (x.status === "done" ? 1 : x.status === "running" ? x.progress : 0), 0) / items.length;
-    dock.querySelector(".ring")!.outerHTML = ring(frac);
-    dock.querySelector(".dock-text b")!.textContent = t.progress(items.filter((x) => x.status === "done").length, items.length);
-  }
+  if (el) el.outerHTML = row(i);
+  const s = app.querySelector(".foot .summary");
+  if (s) s.textContent = t.progress(items.filter((x) => x.status === "done").length, items.length);
 }
 
 async function addPaths(paths: string[]) {
   if (!paths.length) return;
   const infos = await backend.inspect(paths);
+  if (page === "pdf") {
+    const known = new Set(mergeList.map((m) => m.path));
+    for (const f of infos) if (f.mergeable && !known.has(f.path)) mergeList.push(f);
+    notice = "";
+    return render();
+  }
+  page = "convert";
   const known = new Set(items.map((i) => i.path));
   let added = 0;
   for (const f of infos) {
@@ -237,8 +300,10 @@ async function start() {
 function onUpdate(u: Update) {
   const i = items.find((x) => x.id === u.id);
   if (!i) return;
+  const was = i.status;
   Object.assign(i, { status: u.status, progress: u.progress, outputs: u.outputs, error: u.error ?? undefined });
-  if (busy && !items.some((x) => x.status === "running" || (x.status === "queued"))) {
+  if (u.status === "done" && was !== "done") remember(i);
+  if (busy && !items.some((x) => x.status === "running" || x.status === "queued")) {
     busy = false;
     const ok = items.filter((x) => x.status === "done").length;
     const bad = items.filter((x) => x.status === "error").length;
@@ -247,46 +312,91 @@ function onUpdate(u: Update) {
   } else updateRow(i);
 }
 
+async function safely(f: () => Promise<unknown>) {
+  try {
+    await f();
+  } catch {
+    notice = t.missing;
+    render();
+  }
+}
+
+async function mergeTo(paths: string[]) {
+  const out = await backend.pickSave("combined.pdf");
+  if (!out) return;
+  try {
+    const path = await backend.merge(paths, out);
+    notice = t.merged;
+    render();
+    backend.reveal(path);
+  } catch (err) {
+    notice = String(err);
+    render();
+  }
+}
+
+function move(n: number, by: number) {
+  const [m] = mergeList.splice(n, 1);
+  mergeList.splice(n + by, 0, m);
+  render();
+}
+
 app.addEventListener("click", async (e) => {
   const el = (e.target as HTMLElement).closest("button, [data-act]") as HTMLElement | null;
   if (!el || (el as HTMLButtonElement).disabled) return;
   const act = el.dataset.act;
-  if (el.dataset.lang) {
-    lang = el.dataset.lang as Lang;
+  const d = el.dataset;
+  if (d.page) {
+    page = d.page as Page;
+    notice = "";
+    return render();
+  }
+  if (d.lang) {
+    lang = d.lang as Lang;
     t = LANGS[lang];
     localStorage.setItem("lang", lang);
     return render();
   }
-  if (el.dataset.filter) {
-    filter = el.dataset.filter;
+  if (d.filter) {
+    filter = d.filter;
     return render();
   }
-  if (el.dataset.remove) {
-    items = items.filter((i) => i.id !== el.dataset.remove);
+  if (d.remove) {
+    items = items.filter((i) => i.id !== d.remove);
     if (!visible().length) filter = "all";
     return render();
   }
-  if (el.dataset.open) return backend.open(items.find((i) => i.id === el.dataset.open)!.outputs[0]);
-  if (el.dataset.show) return backend.reveal(items.find((i) => i.id === el.dataset.show)!.outputs[0]);
-  if (act === "choose" && !busy) return addPaths(await backend.pickFiles());
+  if (d.open) return safely(() => backend.open(items.find((i) => i.id === d.open)!.outputs[0]));
+  if (d.show) return safely(() => backend.reveal(items.find((i) => i.id === d.show)!.outputs[0]));
+  if (d.hopen) return safely(() => backend.open(history[+d.hopen!].out));
+  if (d.hshow) return safely(() => backend.reveal(history[+d.hshow!].out));
+  if (d.mup) return move(+d.mup, -1);
+  if (d.mdown) return move(+d.mdown, 1);
+  if (d.mrm) {
+    mergeList.splice(+d.mrm, 1);
+    return render();
+  }
+  if ((act === "choose" || act === "madd") && !busy) return addPaths(await backend.pickFiles());
   if (act === "clear") {
     items = [];
     filter = "all";
     notice = "";
     return render();
   }
-  if (act === "theme") {
-    const order = ["system", "light", "dark"];
-    const cur = localStorage.getItem("theme") || "system";
-    localStorage.setItem("theme", order[(order.indexOf(cur) + 1) % 3]);
-    applyTheme();
+  if (act === "mclear") {
+    mergeList = [];
+    return render();
+  }
+  if (act === "hclear") {
+    history = [];
+    localStorage.removeItem("history");
     return render();
   }
   if (act === "folder") {
-    const d = await backend.pickFolder();
-    if (d) {
-      outDir = d;
-      localStorage.setItem("outDir", d);
+    const dir = await backend.pickFolder();
+    if (dir) {
+      outDir = dir;
+      localStorage.setItem("outDir", dir);
       render();
     }
     return;
@@ -298,23 +408,17 @@ app.addEventListener("click", async (e) => {
   }
   if (act === "convert") return start();
   if (act === "cancel") return backend.cancel();
-  if (act === "merge") {
-    const out = await backend.pickSave("combined.pdf");
-    if (!out) return;
-    try {
-      const path = await backend.merge(items.map((i) => i.path), out);
-      notice = t.merged;
-      render();
-      backend.reveal(path);
-    } catch (err) {
-      notice = String(err);
-      render();
-    }
-  }
+  if (act === "merge") return mergeTo(items.map((i) => i.path));
+  if (act === "msave") return mergeTo(mergeList.map((m) => m.path));
 });
 
 app.addEventListener("change", (e) => {
-  const el = e.target as HTMLSelectElement;
+  const el = e.target as HTMLInputElement | HTMLSelectElement;
+  if (el.name === "theme") {
+    localStorage.setItem("theme", el.value);
+    applyTheme();
+    return;
+  }
   if (el.dataset.target) {
     const i = items.find((x) => x.id === el.dataset.target)!;
     i.target = el.value;
