@@ -78,6 +78,49 @@ class ConvertTest {
         assertTrue(back.readText().contains("00:00:01,500 --> 00:00:03,000"))
     }
 
+    @Test fun pdfEditor() {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        val src = tmp.newFile("form.pdf")
+        com.tom_roush.pdfbox.pdmodel.PDDocument().use { doc ->
+            doc.addPage(com.tom_roush.pdfbox.pdmodel.PDPage())
+            doc.addPage(com.tom_roush.pdfbox.pdmodel.PDPage().apply { rotation = 90 })
+            val form = com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm(doc)
+            doc.documentCatalog.acroForm = form
+            val res = com.tom_roush.pdfbox.pdmodel.PDResources()
+            res.put(com.tom_roush.pdfbox.cos.COSName.getPDFName("Helv"), com.tom_roush.pdfbox.pdmodel.font.PDType1Font.HELVETICA)
+            form.defaultResources = res
+            form.defaultAppearance = "/Helv 0 Tf 0 g"
+            val field = com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField(form)
+            field.partialName = "name"
+            val widget = field.widgets[0]
+            widget.rectangle = com.tom_roush.pdfbox.pdmodel.common.PDRectangle(50f, 600f, 200f, 20f)
+            widget.page = doc.getPage(0)
+            doc.getPage(0).annotations.add(widget)
+            form.fields.add(field)
+            doc.save(src)
+        }
+        val info = dev.mainstein.openshift.convert.PdfEdit.info(src)
+        assertEquals(2, info.sizes.size)
+        assertEquals(792f, info.sizes[1].first, 0.5f) // rotated page is landscape on screen
+        assertEquals("name", info.fields.single().name)
+        val sig = android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.ARGB_8888)
+        val marks = listOf(
+            dev.mainstein.openshift.convert.Mark(1, 0, "text", 0.1f, 0.1f, text = "Approved by Mainstein", size = 14f),
+            dev.mainstein.openshift.convert.Mark(2, 0, "highlight", 0.1f, 0.2f, 0.3f, 0.05f),
+            dev.mainstein.openshift.convert.Mark(3, 0, "ink", 0f, 0f, points = listOf(0.1f to 0.5f, 0.2f to 0.55f)),
+            dev.mainstein.openshift.convert.Mark(4, 0, "image", 0.5f, 0.8f, 0.3f, 0.1f, image = sig),
+            dev.mainstein.openshift.convert.Mark(5, 1, "text", 0.1f, 0.1f, text = "Side note", size = 12f),
+        )
+        val out = tmp.newFile("signed.pdf")
+        dev.mainstein.openshift.convert.PdfEdit.save(src, marks, mapOf("name" to "Mainstein"), out)
+        com.tom_roush.pdfbox.pdmodel.PDDocument.load(out).use { doc ->
+            val text = com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc)
+            assertTrue(text, text.contains("Approved by Mainstein"))
+            assertTrue(text, text.contains("Side note"))
+            assertEquals("Mainstein", doc.documentCatalog.acroForm.getField("name").valueAsString)
+        }
+    }
+
     @Test fun archives() {
         val zip = tmp.newFile("a.zip")
         ZipOutputStream(zip.outputStream()).use { z ->
