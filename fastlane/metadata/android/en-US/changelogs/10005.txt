@@ -1,0 +1,1 @@
+Open Shift is now Convorra: new name, new icon and a new GPL-3.0 license. The app has a new package id, so it installs next to the old one; uninstall Open Shift afterwards.

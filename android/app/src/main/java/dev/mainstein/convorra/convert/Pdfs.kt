@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.convert
+package dev.mainstein.convorra.convert
 
 import android.graphics.Bitmap
 import android.graphics.Color

@@ -16,9 +16,9 @@ pub static CANCEL: AtomicBool = AtomicBool::new(false);
 static ENGINES: OnceLock<PathBuf> = OnceLock::new();
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
-/// Where the engines live: `<resources>/engines`, or OPEN_SHIFT_ENGINES.
+/// Where the engines live: `<resources>/engines`, or CONVORRA_ENGINES.
 pub fn set_engine_dir(dir: PathBuf) {
-    let dir = std::env::var_os("OPEN_SHIFT_ENGINES").map(PathBuf::from).unwrap_or(dir);
+    let dir = std::env::var_os("CONVORRA_ENGINES").map(PathBuf::from).unwrap_or(dir);
     let _ = ENGINES.set(dir);
 }
 
@@ -56,13 +56,13 @@ fn soffice() -> PathBuf {
         tool(&["libreoffice", "program", "soffice"], "soffice")
     }
 }
-fn shift_engine() -> Command {
-    let bundled = tool(&["shift-engine", &exe("shift-engine")], "");
+fn convorra_engine() -> Command {
+    let bundled = tool(&["convorra-engine", &exe("convorra-engine")], "");
     if bundled.as_os_str().is_empty() {
         // Development: run the Python source next to the repository.
-        let mut c = cmd(std::env::var("OPEN_SHIFT_PYTHON").unwrap_or("python3".into()));
+        let mut c = cmd(std::env::var("CONVORRA_PYTHON").unwrap_or("python3".into()));
         c.arg("-I").arg(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/shift_engine.py"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine/convorra_engine.py"),
         );
         c
     } else {
@@ -103,7 +103,7 @@ struct Worker {
 static WORKERS: Mutex<Vec<Worker>> = Mutex::new(Vec::new());
 
 fn spawn_worker() -> Result<Worker, String> {
-    let mut c = shift_engine();
+    let mut c = convorra_engine();
     let mut child = c
         .arg("--serve")
         .stdin(Stdio::piped())
@@ -389,13 +389,13 @@ pub fn data_dir() -> PathBuf {
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from))
         .unwrap_or_else(std::env::temp_dir);
-    base.join("OpenShift")
+    base.join("Convorra")
 }
 
 fn work_dir() -> Result<PathBuf, String> {
     let n = SEQ.fetch_add(1, Ordering::Relaxed);
     let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let d = std::env::temp_dir().join("open-shift").join(format!("{}-{t}-{n}", std::process::id()));
+    let d = std::env::temp_dir().join("convorra").join(format!("{}-{t}-{n}", std::process::id()));
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     Ok(d)
 }
@@ -551,13 +551,13 @@ pub fn pdf_save(input: &str, mut opts: serde_json::Value, output: &Path) -> Resu
 mod tests {
     use super::*;
 
-    /// Runs real conversions with the engines in OPEN_SHIFT_ENGINES.
+    /// Runs real conversions with the engines in CONVORRA_ENGINES.
     /// `cargo test -- --ignored` (CI does this after fetching the engines).
     #[test]
     #[ignore]
     fn end_to_end() {
         set_engine_dir(PathBuf::from("engines"));
-        let dir = std::env::temp_dir().join("open-shift-e2e");
+        let dir = std::env::temp_dir().join("convorra-e2e");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let ff = |args: &[&str]| {
@@ -653,7 +653,7 @@ mod tests {
     #[ignore]
     fn benchmark() {
         set_engine_dir(PathBuf::from("engines"));
-        let dir = std::env::temp_dir().join("open-shift-bench");
+        let dir = std::env::temp_dir().join("convorra-bench");
         let _ = std::fs::remove_dir_all(&dir);
         let out = dir.join("out");
         std::fs::create_dir_all(&out).unwrap();

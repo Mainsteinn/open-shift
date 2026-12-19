@@ -1,4 +1,4 @@
-package dev.mainstein.openshift
+package dev.mainstein.convorra
 
 import java.util.Locale
 

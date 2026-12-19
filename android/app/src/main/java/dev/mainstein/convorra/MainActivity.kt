@@ -1,4 +1,4 @@
-package dev.mainstein.openshift
+package dev.mainstein.convorra
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -16,10 +16,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import dev.mainstein.openshift.convert.Formats
-import dev.mainstein.openshift.ui.Actions
-import dev.mainstein.openshift.ui.MainScreen
-import dev.mainstein.openshift.ui.ShiftTheme
+import dev.mainstein.convorra.convert.Formats
+import dev.mainstein.convorra.ui.Actions
+import dev.mainstein.convorra.ui.MainScreen
+import dev.mainstein.convorra.ui.ConvorraTheme
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
                 else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
                 enableEdgeToEdge(bars, bars)
             }
-            ShiftTheme(dark) { MainScreen(model, actions) }
+            ConvorraTheme(dark) { MainScreen(model, actions) }
         }
     }
 

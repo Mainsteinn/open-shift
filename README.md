@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/logo.svg" width="72" alt="Open Shift logo">
+  <img src="docs/logo.svg" width="72" alt="Convorra logo">
 </p>
 
-<h1 align="center">Open Shift</h1>
+<h1 align="center">Convorra</h1>
 
 <p align="center">
   A fast file converter that works completely offline, on Windows and Android.<br>
@@ -10,16 +10,16 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mainsteinn/open-shift/releases/latest"><strong>Download for Windows</strong></a> ·
+  <a href="https://github.com/Mainsteinn/convorra/releases/latest"><strong>Download for Windows</strong></a> ·
   <a href="#formats">Formats</a> ·
   <a href="#development">Development</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mainsteinn/open-shift/actions/workflows/desktop.yml"><img alt="Windows build" src="https://github.com/Mainsteinn/open-shift/actions/workflows/desktop.yml/badge.svg"></a>
-  <a href="https://github.com/Mainsteinn/open-shift/actions/workflows/android.yml"><img alt="Android build" src="https://github.com/Mainsteinn/open-shift/actions/workflows/android.yml/badge.svg"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-lightgrey"></a>
-  <a href="https://github.com/Mainsteinn/open-shift/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Mainsteinn/open-shift?color=6c5cff"></a>
+  <a href="https://github.com/Mainsteinn/convorra/actions/workflows/desktop.yml"><img alt="Windows build" src="https://github.com/Mainsteinn/convorra/actions/workflows/desktop.yml/badge.svg"></a>
+  <a href="https://github.com/Mainsteinn/convorra/actions/workflows/android.yml"><img alt="Android build" src="https://github.com/Mainsteinn/convorra/actions/workflows/android.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-lightgrey"></a>
+  <a href="https://github.com/Mainsteinn/convorra/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Mainsteinn/convorra?color=6c5cff"></a>
   <img alt="Works offline" src="https://img.shields.io/badge/works-offline-6c5cff">
   <img alt="Languages: English, Turkish" src="https://img.shields.io/badge/languages-EN%20%C2%B7%20TR-6c5cff">
 </p>
@@ -27,12 +27,12 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshot-light.webp">
-    <img src="docs/screenshot-dark.webp" width="820" alt="Open Shift converting six files at once">
+    <img src="docs/screenshot-dark.webp" width="820" alt="Convorra converting six files at once">
   </picture>
 </p>
 
 <p align="center">
-  <img src="docs/android.webp" width="820" alt="Open Shift on Android: convert, PDF tools and settings in light and true-black dark">
+  <img src="docs/android.webp" width="820" alt="Convorra on Android: convert, PDF tools and settings in light and true-black dark">
 </p>
 
 ## Features
@@ -114,7 +114,7 @@ Requirements: Node 22, Rust, Python 3.12.
 ```sh
 cd desktop
 npm install
-npm run tauri dev        # uses ffmpeg, soffice and pandoc from PATH and engine/shift_engine.py
+npm run tauri dev        # uses ffmpeg, soffice and pandoc from PATH and engine/convorra_engine.py
 ```
 
 `npm run dev` alone opens the interface in a browser with sample files.
@@ -125,4 +125,4 @@ The Windows build (`.github/workflows/desktop.yml`) runs `scripts/fetch-engines.
 
 ## License
 
-The code is released under the [MIT License](LICENSE), © 2026 Mainstein. The bundled engines keep their own licenses (LibreOffice: MPL 2.0, FFmpeg build: GPL, Pandoc: GPL, PyMuPDF and pdf2docx: AGPL, Pillow: MIT-CMU).
+The code is released under the [GNU General Public License v3.0 or later](LICENSE), © 2026 Mainstein. The bundled engines keep their own licenses (LibreOffice: MPL 2.0, FFmpeg build: GPL, Pandoc: GPL, PyMuPDF and pdf2docx: AGPL, Pillow: MIT-CMU).

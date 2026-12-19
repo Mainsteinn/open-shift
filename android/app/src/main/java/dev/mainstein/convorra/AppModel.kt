@@ -1,4 +1,4 @@
-package dev.mainstein.openshift
+package dev.mainstein.convorra
 
 import android.app.Application
 import android.content.Context
@@ -12,8 +12,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import dev.mainstein.openshift.convert.Converter
-import dev.mainstein.openshift.convert.Formats
+import dev.mainstein.convorra.convert.Converter
+import dev.mainstein.convorra.convert.Formats
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.convert
+package dev.mainstein.convorra.convert
 
 /** What each input format can become on the phone, and which engine does it. */
 object Formats {

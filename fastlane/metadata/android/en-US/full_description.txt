@@ -1,4 +1,4 @@
-Open Shift converts files completely offline. Pick a document, PDF, spreadsheet, image, audio or video file and choose the format you need. Nothing is uploaded: the app has no network permission at all.
+Convorra converts files completely offline. Pick a document, PDF, spreadsheet, image, audio or video file and choose the format you need. Nothing is uploaded: the app has no network permission at all.
 
 <b>Formats</b>
 <ul>

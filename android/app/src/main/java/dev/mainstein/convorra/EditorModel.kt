@@ -1,4 +1,4 @@
-package dev.mainstein.openshift
+package dev.mainstein.convorra
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,13 +13,13 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.mainstein.openshift.convert.Converter
-import dev.mainstein.openshift.convert.Mark
-import dev.mainstein.openshift.convert.ObjectEdit
-import dev.mainstein.openshift.convert.PdfObject
-import dev.mainstein.openshift.convert.PageRenderer
-import dev.mainstein.openshift.convert.PdfEdit
-import dev.mainstein.openshift.convert.PdfInfo
+import dev.mainstein.convorra.convert.Converter
+import dev.mainstein.convorra.convert.Mark
+import dev.mainstein.convorra.convert.ObjectEdit
+import dev.mainstein.convorra.convert.PdfObject
+import dev.mainstein.convorra.convert.PageRenderer
+import dev.mainstein.convorra.convert.PdfEdit
+import dev.mainstein.convorra.convert.PdfInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

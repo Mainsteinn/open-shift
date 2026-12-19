@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.ui
+package dev.mainstein.convorra.ui
 
 import android.graphics.Bitmap
 import android.graphics.Paint
@@ -72,10 +72,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import dev.mainstein.openshift.AppModel
-import dev.mainstein.openshift.EditorModel
-import dev.mainstein.openshift.Strings
-import dev.mainstein.openshift.convert.Mark
+import dev.mainstein.convorra.AppModel
+import dev.mainstein.convorra.EditorModel
+import dev.mainstein.convorra.Strings
+import dev.mainstein.convorra.convert.Mark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -253,7 +253,7 @@ private fun PageView(
     n: Int,
     size: Pair<Float, Float>,
     widthPx: Int,
-    renderer: dev.mainstein.openshift.convert.PageRenderer?,
+    renderer: dev.mainstein.convorra.convert.PageRenderer?,
     onText: (Mark) -> Unit,
     onEditObject: (String) -> Unit,
     onNeedSignature: () -> Unit,
@@ -435,7 +435,7 @@ private fun PageView(
 }
 
 /** The colour just outside an object's corners on the rendered page. */
-private fun background(bmp: Bitmap?, o: dev.mainstein.openshift.convert.PdfObject): Int {
+private fun background(bmp: Bitmap?, o: dev.mainstein.convorra.convert.PdfObject): Int {
     if (bmp == null) return android.graphics.Color.WHITE
     val px = listOf(o.x - 0.004f to o.y - 0.004f, o.x + o.w + 0.004f to o.y - 0.004f, o.x - 0.004f to o.y + o.h + 0.004f, o.x + o.w + 0.004f to o.y + o.h + 0.004f)
         .map { (x, y) -> bmp.getPixel((x * bmp.width).toInt().coerceIn(0, bmp.width - 1), (y * bmp.height).toInt().coerceIn(0, bmp.height - 1)) }
@@ -447,7 +447,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawIntoCanvasCompa
 }
 
 @Composable
-private fun FieldView(e: EditorModel, f: dev.mainstein.openshift.convert.FormField, w: Dp, h: Dp, ptPx: Float) {
+private fun FieldView(e: EditorModel, f: dev.mainstein.convorra.convert.FormField, w: Dp, h: Dp, ptPx: Float) {
     val mod = Modifier.offset(w * f.x, h * f.y).size(w * f.w, h * f.h)
     val value = e.values[f.name] ?: f.value
     val blue = Color(0xFF005FB8)

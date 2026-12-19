@@ -1,4 +1,4 @@
-package dev.mainstein.openshift
+package dev.mainstein.convorra
 
 import android.app.Application
 import android.net.Uri
@@ -9,9 +9,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
-import dev.mainstein.openshift.ui.Actions
-import dev.mainstein.openshift.ui.MainScreen
-import dev.mainstein.openshift.ui.ShiftTheme
+import dev.mainstein.convorra.ui.Actions
+import dev.mainstein.convorra.ui.MainScreen
+import dev.mainstein.convorra.ui.ConvorraTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +45,7 @@ class ScreenshotTest {
         val m = model()
         val a = Actions({}, {}, {}, {}, {}, {}, {}, {}, "1.0.3")
         var dark by mutableStateOf(false)
-        compose.setContent { ShiftTheme(dark) { MainScreen(m, a) } }
+        compose.setContent { ConvorraTheme(dark) { MainScreen(m, a) } }
         for (d in listOf(false, true)) {
             dark = d
             for (page in listOf("convert", "edit", "pdf", "history", "settings")) {

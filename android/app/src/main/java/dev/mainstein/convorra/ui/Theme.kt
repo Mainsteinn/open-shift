@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.ui
+package dev.mainstein.convorra.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,6 +50,6 @@ val Dark = Palette(
 val LocalPalette = staticCompositionLocalOf { Light }
 
 @Composable
-fun ShiftTheme(dark: Boolean, content: @Composable () -> Unit) {
+fun ConvorraTheme(dark: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalPalette provides if (dark) Dark else Light, content = content)
 }

@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.ui
+package dev.mainstein.convorra.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
@@ -24,19 +24,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 
-/** The ring-and-arrows logo, drawn on a 64×64 grid. */
+/** The loop logo, drawn on a 64×64 grid. */
 @Composable
 fun Logo(size: Dp, @Suppress("UNUSED_PARAMETER") p: Palette) {
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 64f, this.size.height / 64f, Offset.Zero) {
-            drawRoundRect(Color(0xFF1F3A5F), Offset.Zero, Size(64f, 64f), CornerRadius(14f))
-            // three quarters of a ring, open at the top right
-            drawArc(Color.White, 0f, 270f, false, Offset(13.5f, 13.5f), Size(37f, 37f), style = Stroke(5f, cap = StrokeCap.Round))
-            val arrows = Path().apply {
-                moveTo(23.5f, 27.5f); lineTo(39.5f, 27.5f); moveTo(35f, 23f); lineTo(39.5f, 27.5f); lineTo(35f, 32f)
-                moveTo(40.5f, 37.5f); lineTo(24.5f, 37.5f); moveTo(29f, 33f); lineTo(24.5f, 37.5f); lineTo(29f, 42f)
+            val bg = Brush.linearGradient(listOf(Color(0xFF063B6E), Color(0xFF1677D2)), Offset.Zero, Offset(64f, 64f))
+            drawRoundRect(bg, Offset.Zero, Size(64f, 64f), CornerRadius(14f))
+            val loop = Path().apply {
+                moveTo(32f, 32f)
+                cubicTo(25f, 20f, 12f, 22.5f, 12f, 32f); cubicTo(12f, 41.5f, 25f, 44f, 32f, 32f)
+                cubicTo(39f, 20f, 51.5f, 20f, 52f, 32f); cubicTo(52.5f, 44f, 39f, 44f, 32f, 32f)
             }
-            drawPath(arrows, Color(0xFF6FA3EC), style = Stroke(4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(loop, Color.White, style = Stroke(4.25f, cap = StrokeCap.Round))
+            drawCircle(Color(0xFF9BE7FF), 2.25f, Offset(52f, 32f))
+            drawCircle(Color(0xFF9BE7FF), 2.25f, Offset(12f, 32f))
         }
     }
 }

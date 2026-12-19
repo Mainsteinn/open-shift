@@ -1,11 +1,11 @@
-package dev.mainstein.openshift
+package dev.mainstein.convorra
 
-import dev.mainstein.openshift.convert.Archives
-import dev.mainstein.openshift.convert.Docs
-import dev.mainstein.openshift.convert.Formats
-import dev.mainstein.openshift.convert.Sheet
-import dev.mainstein.openshift.convert.Sheets
-import dev.mainstein.openshift.convert.Subtitles
+import dev.mainstein.convorra.convert.Archives
+import dev.mainstein.convorra.convert.Docs
+import dev.mainstein.convorra.convert.Formats
+import dev.mainstein.convorra.convert.Sheet
+import dev.mainstein.convorra.convert.Sheets
+import dev.mainstein.convorra.convert.Subtitles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -99,20 +99,20 @@ class ConvertTest {
             form.fields.add(field)
             doc.save(src)
         }
-        val info = dev.mainstein.openshift.convert.PdfEdit.info(src)
+        val info = dev.mainstein.convorra.convert.PdfEdit.info(src)
         assertEquals(2, info.sizes.size)
         assertEquals(792f, info.sizes[1].first, 0.5f) // rotated page is landscape on screen
         assertEquals("name", info.fields.single().name)
         val sig = android.graphics.Bitmap.createBitmap(40, 20, android.graphics.Bitmap.Config.ARGB_8888)
         val marks = listOf(
-            dev.mainstein.openshift.convert.Mark(1, 0, "text", 0.1f, 0.1f, text = "Approved by Mainstein", size = 14f),
-            dev.mainstein.openshift.convert.Mark(2, 0, "highlight", 0.1f, 0.2f, 0.3f, 0.05f),
-            dev.mainstein.openshift.convert.Mark(3, 0, "ink", 0f, 0f, points = listOf(0.1f to 0.5f, 0.2f to 0.55f)),
-            dev.mainstein.openshift.convert.Mark(4, 0, "image", 0.5f, 0.8f, 0.3f, 0.1f, image = sig),
-            dev.mainstein.openshift.convert.Mark(5, 1, "text", 0.1f, 0.1f, text = "Side note", size = 12f),
+            dev.mainstein.convorra.convert.Mark(1, 0, "text", 0.1f, 0.1f, text = "Approved by Mainstein", size = 14f),
+            dev.mainstein.convorra.convert.Mark(2, 0, "highlight", 0.1f, 0.2f, 0.3f, 0.05f),
+            dev.mainstein.convorra.convert.Mark(3, 0, "ink", 0f, 0f, points = listOf(0.1f to 0.5f, 0.2f to 0.55f)),
+            dev.mainstein.convorra.convert.Mark(4, 0, "image", 0.5f, 0.8f, 0.3f, 0.1f, image = sig),
+            dev.mainstein.convorra.convert.Mark(5, 1, "text", 0.1f, 0.1f, text = "Side note", size = 12f),
         )
         val out = tmp.newFile("signed.pdf")
-        dev.mainstein.openshift.convert.PdfEdit.save(src, marks, mapOf("name" to "Mainstein"), out)
+        dev.mainstein.convorra.convert.PdfEdit.save(src, marks, mapOf("name" to "Mainstein"), out)
         com.tom_roush.pdfbox.pdmodel.PDDocument.load(out).use { doc ->
             val text = com.tom_roush.pdfbox.text.PDFTextStripper().getText(doc)
             assertTrue(text, text.contains("Approved by Mainstein"))
@@ -159,7 +159,7 @@ class ConvertTest {
             }
             doc.save(src)
         }
-        val info = dev.mainstein.openshift.convert.PdfEdit.info(src)
+        val info = dev.mainstein.convorra.convert.PdfEdit.info(src)
         val texts = info.objects.filter { it.kind == "text" }
         assertEquals(listOf("Left", "Right", "Keep this line"), texts.map { it.text })
         assertTrue(texts[0].bold)
@@ -173,12 +173,12 @@ class ConvertTest {
 
         val out = tmp.newFile("objects-edited.pdf")
         val edits = listOf(
-            dev.mainstein.openshift.convert.ObjectEdit(0, texts[0].id),
-            dev.mainstein.openshift.convert.ObjectEdit(0, drawing.id),
-            dev.mainstein.openshift.convert.ObjectEdit(0, image.id, floatArrayOf(0.1f, 0.7f, image.w / 2, image.h / 2)),
+            dev.mainstein.convorra.convert.ObjectEdit(0, texts[0].id),
+            dev.mainstein.convorra.convert.ObjectEdit(0, drawing.id),
+            dev.mainstein.convorra.convert.ObjectEdit(0, image.id, floatArrayOf(0.1f, 0.7f, image.w / 2, image.h / 2)),
         )
-        dev.mainstein.openshift.convert.PdfEdit.save(src, emptyList(), emptyMap(), out, edits)
-        val again = dev.mainstein.openshift.convert.PdfEdit.info(out)
+        dev.mainstein.convorra.convert.PdfEdit.save(src, emptyList(), emptyMap(), out, edits)
+        val again = dev.mainstein.convorra.convert.PdfEdit.info(out)
         assertEquals(listOf("Right", "Keep this line"), again.objects.filter { it.kind == "text" }.map { it.text })
         assertTrue(again.objects.none { it.kind == "drawing" })
         val moved = again.objects.single { it.kind == "image" }

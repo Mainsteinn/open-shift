@@ -48,7 +48,7 @@ function applyTheme() {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 applyTheme();
 
-const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1f3a5f"/><path d="M32 13.5a18.5 18.5 0 1 0 18.5 18.5" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M23.5 27.5h16m-4.5-4.5 4.5 4.5-4.5 4.5M40.5 37.5h-16m4.5-4.5-4.5 4.5 4.5 4.5" stroke="#6fa3ec" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LOGO = `<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cvg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#063b6e"/><stop offset="1" stop-color="#1677d2"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#cvg)"/><path d="M32 32C25 20 12 22.5 12 32C12 41.5 25 44 32 32C39 20 51.5 20 52 32C52.5 44 39 44 32 32" stroke="#fff" stroke-width="4.25" fill="none" stroke-linecap="round"/><circle cx="52" cy="32" r="2.25" fill="#9be7ff"/><circle cx="12" cy="32" r="2.25" fill="#9be7ff"/></svg>`;
 
 /** Kind colours (top, bottom of the gradient) and a small symbol drawn on the page. */
 const KIND: Record<string, [string, string, string]> = {
@@ -125,7 +125,7 @@ function visible() {
 
 function nav() {
   return `<aside class="nav">
-    <div class="brand">${LOGO}<span>Open Shift</span></div>
+    <div class="brand">${LOGO}<span>Convorra</span></div>
     ${(["convert", "edit", "pdf", "history", "settings"] as Page[]).map((p) =>
       `<button data-page="${p}" class="${p === page ? "on" : ""}" ${p === "settings" ? 'style="margin-top:auto"' : ""}>${NAV_ICON[p]}<span>${t.nav[p]}</span>${p === "convert" && items.length ? `<em>${items.length}</em>` : ""}</button>`).join("")}
     <div class="offline"><i></i>${t.offline}</div>
@@ -247,7 +247,7 @@ function settingsPage() {
       <div class="btns"><button class="std" data-act="folder">${t.change}</button>${outDir ? `<button class="std" data-act="nofolder">${t.reset}</button>` : ""}</div>
     </section>
     <section class="card set row2">
-      <div class="about">${LOGO}<div><h2>Open Shift</h2><p class="muted">${t.aboutText}</p></div></div>
+      <div class="about">${LOGO}<div><h2>Convorra</h2><p class="muted">${t.aboutText}</p></div></div>
       <span class="muted">${t.version} ${esc(version)}</span>
     </section>`;
 }

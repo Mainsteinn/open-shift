@@ -1,0 +1,1 @@
+Open Shift artık Convorra: yeni ad, yeni simge ve GPL-3.0 lisansı. Uygulamanın paket kimliği değişti, eskisinin yanına kurulur; sonra Open Shift'i kaldırabilirsiniz.

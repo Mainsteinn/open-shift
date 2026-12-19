@@ -1,4 +1,4 @@
-Open Shift dosyaları tamamen çevrimdışı dönüştürür. Bir belge, PDF, tablo, görsel, ses ya da video seç, istediğin biçimi belirle. Hiçbir şey yüklenmez: uygulamanın ağ izni yoktur.
+Convorra dosyaları tamamen çevrimdışı dönüştürür. Bir belge, PDF, tablo, görsel, ses ya da video seç, istediğin biçimi belirle. Hiçbir şey yüklenmez: uygulamanın ağ izni yoktur.
 
 <b>Biçimler</b>
 <ul>

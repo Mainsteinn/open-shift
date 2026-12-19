@@ -7,19 +7,19 @@ plugins {
 val ksPath: String? = System.getenv("OS_KEYSTORE")
 
 android {
-    namespace = "dev.mainstein.openshift"
+    namespace = "dev.mainstein.convorra"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
-        applicationId = "dev.mainstein.openshift"
+        applicationId = "dev.mainstein.convorra"
         minSdk = 26
         targetSdk = 36
         // Kept as plain literals so app stores (F-Droid) can read them.
         // versionCode = major * 10000 + minor * 100 + patch; CI checks that the two agree.
-        versionCode = 10004
-        versionName = "1.0.4"
+        versionCode = 10005
+        versionName = "1.0.5"
         // Builds that are not releases get a suffix such as "-dev.42".
         System.getenv("OS_VERSION_SUFFIX")?.let { versionNameSuffix = it }
     }

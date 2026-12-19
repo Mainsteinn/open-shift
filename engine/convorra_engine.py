@@ -1,7 +1,7 @@
-"""Open Shift helper engine: images, PDF and PDF -> Word.
+"""Convorra helper engine: images, PDF and PDF -> Word.
 
-Usage: shift-engine <jobs.json>   run a list of jobs
-       shift-engine --serve       read one job per line from stdin
+Usage: convorra-engine <jobs.json>   run a list of jobs
+       convorra-engine --serve       read one job per line from stdin
 
 A job is {"id", "op", "input", "output", "opts"}. For every job one JSON
 line is printed: {"id", "ok", "outputs"|"error"}. The app keeps a few
@@ -214,7 +214,7 @@ def archive(job, target):
     import py7zr
 
     src = job["input"]
-    work = tempfile.mkdtemp(prefix="shift-arc-")
+    work = tempfile.mkdtemp(prefix="convorra-arc-")
     try:
         root = os.path.join(work, "x")
         os.makedirs(root)

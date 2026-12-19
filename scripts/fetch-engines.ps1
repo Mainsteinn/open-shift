@@ -72,14 +72,14 @@ if (-not (Test-Path "$out\libreoffice\program\soffice.com")) {
 }
 
 # Helper engine: images, PDF rendering, PDF -> Word (PyInstaller, one folder = fast start)
-if (-not (Test-Path "$out\shift-engine\shift-engine.exe")) {
+if (-not (Test-Path "$out\convorra-engine\convorra-engine.exe")) {
   python -m pip install --disable-pip-version-check -q -r "$root\engine\requirements.txt"
-  python -m PyInstaller --noconfirm --onedir --console --name shift-engine `
+  python -m PyInstaller --noconfirm --onedir --console --name convorra-engine `
     --distpath "$tmp\pyi-dist" --workpath "$tmp\pyi-build" --specpath "$tmp" `
     --collect-all pillow_heif --collect-all rawpy --collect-submodules fontTools.ttLib.tables `
-    --hidden-import brotli --exclude-module tkinter "$root\engine\shift_engine.py"
-  Remove-Item -Recurse -Force "$out\shift-engine" -ErrorAction SilentlyContinue
-  Move-Item "$tmp\pyi-dist\shift-engine" "$out\shift-engine"
+    --hidden-import brotli --exclude-module tkinter "$root\engine\convorra_engine.py"
+  Remove-Item -Recurse -Force "$out\convorra-engine" -ErrorAction SilentlyContinue
+  Move-Item "$tmp\pyi-dist\convorra-engine" "$out\convorra-engine"
 }
 
 Get-ChildItem $out | ForEach-Object {

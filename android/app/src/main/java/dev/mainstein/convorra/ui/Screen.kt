@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.ui
+package dev.mainstein.convorra.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -54,12 +54,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.mainstein.openshift.AppModel
-import dev.mainstein.openshift.HistoryEntry
-import dev.mainstein.openshift.Item
-import dev.mainstein.openshift.Status
-import dev.mainstein.openshift.Strings
-import dev.mainstein.openshift.convert.Formats
+import dev.mainstein.convorra.AppModel
+import dev.mainstein.convorra.HistoryEntry
+import dev.mainstein.convorra.Item
+import dev.mainstein.convorra.Status
+import dev.mainstein.convorra.Strings
+import dev.mainstein.convorra.convert.Formats
 import java.text.DateFormat
 import java.util.Date
 
@@ -109,7 +109,7 @@ private fun SidePane(m: AppModel) {
         Row(Modifier.padding(start = 10.dp, bottom = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Logo(26.dp, p)
             Spacer(Modifier.width(10.dp))
-            Text("Open Shift", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text("Convorra", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         }
         PAGES.forEach { pg ->
             if (pg == "settings") Spacer(Modifier.weight(1f))
@@ -521,7 +521,7 @@ private fun ColumnScope.SettingsPage(m: AppModel, a: Actions) {
                 Logo(40.dp, p)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Open Shift", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text("Convorra", color = p.text, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                     Text(t.aboutText, color = p.muted, fontSize = 13.sp)
                     Text("${t.version} ${a.version}", color = p.muted, fontSize = 12.sp)
                 }

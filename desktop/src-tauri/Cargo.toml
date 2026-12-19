@@ -1,13 +1,13 @@
 [package]
-name = "open-shift"
-version = "1.0.4"
+name = "convorra"
+version = "1.0.5"
 description = "Offline file converter"
 authors = ["Mainstein"]
-license = "MIT"
+license = "GPL-3.0-or-later"
 edition = "2021"
 
 [lib]
-name = "open_shift_lib"
+name = "convorra_lib"
 crate-type = ["rlib"]
 
 [build-dependencies]

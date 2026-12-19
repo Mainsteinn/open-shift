@@ -1,4 +1,4 @@
-package dev.mainstein.openshift.convert
+package dev.mainstein.convorra.convert
 
 import org.apache.commons.compress.archivers.ArchiveEntry
 import org.apache.commons.compress.archivers.ArchiveInputStream
