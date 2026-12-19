@@ -4,7 +4,7 @@ plugins {
     id("io.github.takahirom.roborazzi")
 }
 
-val ksPath: String? = System.getenv("OS_KEYSTORE")
+val ksPath: String? = System.getenv("CV_KEYSTORE")
 
 android {
     namespace = "dev.mainstein.convorra"
@@ -21,16 +21,16 @@ android {
         versionCode = 10005
         versionName = "1.0.5"
         // Builds that are not releases get a suffix such as "-dev.42".
-        System.getenv("OS_VERSION_SUFFIX")?.let { versionNameSuffix = it }
+        System.getenv("CV_VERSION_SUFFIX")?.let { versionNameSuffix = it }
     }
 
     signingConfigs {
         if (ksPath != null) {
             create("release") {
                 storeFile = file(ksPath)
-                storePassword = System.getenv("OS_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("OS_KEY_ALIAS")
-                keyPassword = System.getenv("OS_KEY_PASSWORD")
+                storePassword = System.getenv("CV_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CV_KEY_ALIAS")
+                keyPassword = System.getenv("CV_KEY_PASSWORD")
             }
         }
     }

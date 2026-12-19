@@ -46,20 +46,20 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "OS_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "CV_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "SIGNED=true" >> "$GITHUB_ENV"
           fi
       - name: Test and build APK
         env:
-          OS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          OS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          OS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          OS_VERSION_NAME: ${{ steps.ver.outputs.name }}
+          CV_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          CV_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          CV_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          CV_VERSION_NAME: ${{ steps.ver.outputs.name }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest -Proborazzi.test.record=true assembleRelease
           mkdir -p out
-          cp app/build/outputs/apk/release/*.apk "out/Convorra-$OS_VERSION_NAME-android.apk"
+          cp app/build/outputs/apk/release/*.apk "out/Convorra-$CV_VERSION_NAME-android.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: convorra-android
